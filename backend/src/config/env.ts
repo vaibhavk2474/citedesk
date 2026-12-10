@@ -47,4 +47,5 @@ export const env = {
   openAiApiKey: process.env.OPENAI_API_KEY?.trim(),
   geminiApiKey: process.env.GEMINI_API_KEY?.trim(),
   transformersCacheDir: process.env.TRANSFORMERS_CACHE_DIR?.trim(),
+  transformersCustomApiKey: process.env.TRANSFORMERS_API_KEY?.trim(),
 } as const;

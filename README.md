@@ -36,6 +36,7 @@ For a compiled build, run `npm run build` followed by `npm start` from `backend/
 - `backend/src/server.ts` starts the server and handles shutdown. On SIGINT or SIGTERM, it stops accepting requests, lets active requests finish, then closes the PostgreSQL pool. Shutdown has a 10-second deadline.
 - `backend/src/config/env.ts` loads and validates environment variables.
 - `backend/src/db/database.pool.ts` exports one PostgreSQL pool per server process. Database code imports the same `pool` for queries.
+- `backend/src/chat/` validates chat requests, checks document ownership and indexing status, and embeds questions.
 
 ## Upload a PDF in development
 
@@ -51,29 +52,68 @@ A successful upload returns HTTP 201 with a `ready` status, document ID, filenam
 
 Image-only pages require OCR. The API reports invalid Storage settings, rejected credentials, missing buckets, and public buckets before creating a document. A failed storage upload marks the document `failed`. The upload route is disabled when `NODE_ENV=production` until authentication is implemented. Indexing runs in the upload request. If it fails after the PDF is stored, the API returns the document ID and keeps the original private. PostgreSQL rolls back any partial chunk writes.
 
+## Embed a chat question in development
+
+Send `POST http://localhost:5000/api/v1/chat` with `Content-Type: application/json`. Replace the example UUID with the `documentId` from a successful upload.
+
+```json
+{
+  "documentId": "6329303a-e54e-46ff-af60-54aac8d6efb5",
+  "question": "What is the notice period?"
+}
+```
+
+The question must have 1–2,000 characters after trimming. JSON bodies are limited to 16 KiB. The backend uses `DEV_DOCUMENT_OWNER_ID` for the lookup. The request has no control over the owner.
+
+For an owned, ready document, the backend embeds the question using the embedding model recorded at upload time. Set the key for that model even if `EMBEDDING_PROVIDER` now selects a different model for new uploads. OpenAI or Gemini receives the question when the selected document uses its model. Transformers.js embeds the question on the server. MiniLM also caps the question at 256 model tokens, including special tokens.
+
+| HTTP status | Result |
+| --- | --- |
+| 200 | The question was embedded. Returns `status: "embedded"`, `documentId`, and the document's stored `embeddingModel`. |
+| 400 | Malformed JSON, invalid document UUID, or invalid question. |
+| 404 | The document is missing or belongs to another owner. Both cases return `document_not_found`. |
+| 409 | The owned document is still indexing (`document_processing`) or indexing failed (`document_failed`). |
+| 413 | The JSON body exceeds 16 KiB. |
+| 415 | The request is missing an application/json body. |
+| 500 | The database lookup failed. |
+| 503 | Chat is disabled (`chat_unavailable`), the question could not be embedded (`query_embedding_failed`), or OpenAI credits are exhausted (`embedding_credits_exhausted`). |
+
+The vector is transient and stays on the backend. Passage retrieval and answer generation are later steps.
+
 ## Text embeddings
 
-Set `EMBEDDING_PROVIDER` in `backend/.env` and restart Express or recreate the Docker container. When the variable is unset, the backend uses OpenAI.
+CiteDesk supports three embedding providers. Set `EMBEDDING_PROVIDER` in `backend/.env` to select one provider for new uploads, then restart Express or recreate the Docker container. The default is OpenAI when the setting is blank or unset. Set the key for the provider you select.
 
 | Provider | Model and vector size | Setup | Trade-off |
 | --- | --- | --- | --- |
 | `openai` | `text-embedding-3-small`, 1,536 values | `OPENAI_API_KEY` | Batches run on hosted infrastructure and the model supports longer inputs. Requires API credits and sends extracted text to OpenAI. |
 | `gemini` | `gemini-embedding-2`, 1,536 values | `GEMINI_API_KEY` | Hosted free-tier option for sample PDFs. Google lists free-tier inputs as usable to improve its products, which matters for private reviewer documents. |
-| `transformers` | `Xenova/all-MiniLM-L6-v2`, 384 values | Optional `TRANSFORMERS_CACHE_DIR` | Runs in the Express process on CPU and keeps embedding inputs there. The pinned model downloads on first use and can be cached. |
+| `transformers` | `Xenova/all-MiniLM-L6-v2`, 384 values | `TRANSFORMERS_API_KEY` (any non-empty text), optional `TRANSFORMERS_CACHE_DIR` | Runs in the Express process on CPU and keeps embedding inputs there. The pinned model downloads on first use and can be cached. |
 
 [OpenAI embedding model](https://developers.openai.com/api/docs/models/text-embedding-3-small) · [OpenAI API data controls](https://developers.openai.com/api/docs/guides/your-data) · [Gemini pricing and data use](https://ai.google.dev/gemini-api/docs/pricing/#gemini-embedding-2) · [MiniLM model card](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2)
 
-The vector size is the number of values the model uses to represent one passage. More dimensions increase storage and can increase comparison cost. Retrieval quality depends on how well the model finds the relevant passage. Use the same model for the document and the question, even when two models produce the same vector size.
+### Use Transformers.js without paid API access
+
+For CiteDesk's take-home demo, use Transformers.js to generate embeddings without an API subscription, prepaid credits, or a hosted free-tier quota. Express generates embeddings on its own host. Supabase still stores the original PDFs, chunk text, and vectors.
+
+```ini
+EMBEDDING_PROVIDER=transformers
+TRANSFORMERS_API_KEY=local-development
+```
+
+`TRANSFORMERS_API_KEY` is a local configuration placeholder. CiteDesk checks that it contains non-empty text. It does not authenticate a user or get sent to a provider. OpenAI and Gemini require real API keys from their respective services.
+
+The vector size is the number of values the model uses to represent one passage. More dimensions increase storage and can increase comparison cost. Retrieval quality depends on how well the model finds the relevant passage.
 
 ### PDF and retrieval decisions
 
 PDF.js extracts selectable text before any provider is called. Every chunk stays on one PDF page so an answer can cite the original page. The hosted models use windows of up to 600 source tokens with about 80 tokens of overlap. MiniLM uses smaller windows and checks them with its own tokenizer, since the model truncates inputs beyond 256 tokens by default. These choices keep headings and nearby text together while limiting input size.
 
-Changing the embedding model affects how passages rank. Scans need OCR, and table accuracy depends on retaining the relationship between rows and columns during extraction. Evaluate provider choices on a policy PDF and a table-heavy PDF by checking whether the expected passage is retrieved and the page number can be verified. For a zero-cost demo with private PDFs, start with Transformers.js. OpenAI is an option when API credits are available and hosted inference or longer input windows matter.
+Changing the embedding model affects how passages rank. Scans need OCR, and table accuracy depends on retaining the relationship between rows and columns during extraction. Evaluate provider choices on a policy PDF and a table-heavy PDF by checking whether the expected passage is retrieved and the page number can be verified. OpenAI is an option when API credits are available and hosted inference or longer input windows matter.
 
 ### Switching providers
 
-Apply migration `004` before uploading with this version. The chosen provider applies to new uploads. CiteDesk records the model on each ready document and preserves older OpenAI embeddings. Future chat retrieval should embed a question with the document's recorded model. Existing files that need to switch models require re-indexing, which the upload endpoint does not do automatically. When serving existing documents indexed with a hosted provider, keep that provider's credential available.
+Apply migration `004` before uploading with this version. The chosen provider applies to new uploads. CiteDesk records the model on each ready document and preserves older OpenAI embeddings. For chat retrieval, embed each question with the model recorded on the selected document. Even models with the same vector size produce embeddings that shouldn't be compared across models. Existing files that need to switch models require re-indexing, which the upload endpoint does not do automatically. When serving existing documents indexed with a hosted provider, keep that provider's credential available.
 
 If OpenAI returns `embedding_credits_exhausted`, switch to the local provider or check the credit balance for the API organization that issued the key.
 
@@ -98,4 +138,4 @@ For upload testing, run `npm run db:seed` against the development database after
 
 ## Scope
 
-This milestone covers service startup, the PostgreSQL connection, the users, documents, and document chunks migrations, and HTTP checks for service health, PDF extraction, private upload, and document indexing. The health endpoint reports process availability. Authentication, retrieval, and the frontend are later milestones.
+This milestone covers service startup, the PostgreSQL connection, the users, documents, and document chunks migrations, private PDF upload and indexing, and chat request validation and question embedding for one owned document. The health endpoint reports process availability. Authentication, retrieval, answer generation, and the frontend are later milestones.

@@ -9,14 +9,14 @@ type EmbeddingAdapter = {
   model: string;
   dimensions: number;
   batchSize: number;
-  requiredKey: "OPENAI_API_KEY" | "GEMINI_API_KEY" | null;
+  requiredKey: "OPENAI_API_KEY" | "GEMINI_API_KEY" | "TRANSFORMERS_API_KEY" | null;
   embed: (input: string[], dimensions: number, purpose: EmbeddingPurpose) => Promise<number[][]>;
 };
 
 const adapters = {
   openai: { model: openAiEmbeddingModel, dimensions: 1536, batchSize: 32, requiredKey: "OPENAI_API_KEY", embed: embedWithOpenAi },
   gemini: { model: geminiEmbeddingModel, dimensions: 1536, batchSize: 32, requiredKey: "GEMINI_API_KEY", embed: embedWithGemini },
-  transformers: { model: transformersEmbeddingModel, dimensions: 384, batchSize: 8, requiredKey: null, embed: embedWithTransformers },
+  transformers: { model: transformersEmbeddingModel, dimensions: 384, batchSize: 8, requiredKey: "TRANSFORMERS_API_KEY", embed: embedWithTransformers },
 } as const satisfies Record<typeof env.embeddingProvider, EmbeddingAdapter>;
 
 export type EmbeddingModel = (typeof adapters)[keyof typeof adapters]["model"];
@@ -28,6 +28,7 @@ export function getConfiguredEmbedding() {
 export function getMissingEmbeddingKey(adapter: EmbeddingAdapter) {
   if (adapter.requiredKey === "OPENAI_API_KEY" && !env.openAiApiKey) return adapter.requiredKey;
   if (adapter.requiredKey === "GEMINI_API_KEY" && !env.geminiApiKey) return adapter.requiredKey;
+  if (adapter.requiredKey === "TRANSFORMERS_API_KEY" && !env.transformersCustomApiKey) return adapter.requiredKey;
   return undefined;
 }
 

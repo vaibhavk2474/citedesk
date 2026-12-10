@@ -7,6 +7,8 @@ const maxInputTokens = 256;
 let modelPromise: ReturnType<typeof loadModel> | undefined;
 
 async function loadModel() {
+  if (!env.transformersCustomApiKey) throw new Error("Set TRANSFORMERS_API_KEY in backend/.env to generate transformers embeddings.");
+
   const { pipeline, env: transformersEnv } = await import("@huggingface/transformers");
   if (env.transformersCacheDir) transformersEnv.cacheDir = env.transformersCacheDir;
 

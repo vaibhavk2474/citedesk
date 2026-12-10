@@ -2,6 +2,24 @@ import { pool } from "../db/database.pool.js";
 import type { EmbeddingModel } from "../embeddings/embedding.service.js";
 import type { DocumentChunk } from "./document.chunker.js";
 
+type OwnedDocument = { id: string } & (
+  | { status: "ready"; embeddingModel: EmbeddingModel }
+  | { status: "processing" | "failed"; embeddingModel: EmbeddingModel | null }
+);
+
+export async function findOwnedDocument(
+  documentId: string,
+  ownerId: string,
+): Promise<OwnedDocument | undefined> {
+  const { rows } = await pool.query<OwnedDocument>(
+    `SELECT id, status, embedding_model AS "embeddingModel"
+     FROM public.documents
+     WHERE id = $1 AND user_id = $2`,
+    [documentId, ownerId],
+  );
+  return rows[0];
+}
+
 export async function createProcessingDocument(document: {
   id: string;
   ownerId: string;
