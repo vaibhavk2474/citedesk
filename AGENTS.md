@@ -8,6 +8,10 @@ CiteDesk is a ViralLens take-home app for asking questions about private PDFs.
 - `backend/src/config/env.ts` loads dotenv and validates the server configuration.
 - `backend/src/server.ts` is the entry point. It checks the shared PostgreSQL pool with `SELECT 1` before listening and closes HTTP before the pool on SIGINT or SIGTERM.
 - `backend/src/db/database.pool.ts` exports the shared `pg` pool with verified TLS. Import `pool` in repositories and call `pool.query` for queries. The server owns startup and shutdown.
+- `backend/migrations/001_create_users.sql` defines the user IDs that documents will reference. Emails must be trimmed and lowercase. The table has RLS enabled with no browser access policies. Future user update queries must set `updated_at`.
+- `backend/migrations/002_create_documents.sql` defines document metadata and ownership. Each document has a unique private storage key and starts in `processing`. Retrieval must use the current owner and a document in `ready` status. RLS is enabled with no browser access policies.
+- `backend/migrations/003_create_document_chunks.sql` enables pgvector in `extensions` and stores text and 1536-dimensional embeddings from `text-embedding-3-small`. Pages start at 1 and chunk positions start at 0 within each page. The unique key starts with `document_id` and supports lookups within one document. Deleting a document row cascades to its chunks. RLS is enabled with no browser access policies.
+- From `backend/`, `npm run db:migrate` applies pending numbered SQL files and `npm run db:seed` creates or finds the development user. Run them explicitly with the intended database configured. Use three-digit prefixes for SQL migrations.
 - The first document flow will upload a PDF, embed page text, and answer questions from that selected document. Conversation history and multi-document retrieval are later steps.
 
 ## Conventions

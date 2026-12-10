@@ -20,4 +20,4 @@ if (!url || (url.protocol !== "postgresql:" && url.protocol !== "postgres:") || 
   throw new Error("DATABASE_URL must be a valid PostgreSQL URI.");
 }
 
-export const env = { port, databaseUrl };
+export const env = { port, databaseUrl, nodeEnv: process.env.NODE_ENV };
