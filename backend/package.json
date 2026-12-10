@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": "22.x"
+    "node": "^22.13.0"
   },
   "scripts": {
     "dev": "tsx watch src/server.ts",
@@ -14,13 +14,20 @@
     "db:seed": "tsx src/db/database.seed.ts"
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "@supabase/supabase-js": "^2.120.0",
     "bcryptjs": "^3.0.3",
     "dotenv": "^17.4.2",
     "express": "^5.3.0",
-    "pg": "^8.23.1"
+    "multer": "^2.5.0",
+    "openai": "^7.71.0",
+    "pdfjs-dist": "^6.5.438",
+    "pg": "^8.23.1",
+    "tiktoken": "^1.0.22"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
+    "@types/multer": "^2.3.0",
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
     "tsx": "^4.23.15",

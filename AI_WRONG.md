@@ -20,3 +20,45 @@
 - Detection. Local Node could read the certificate, but the Dockerfile copied only source and build files and Compose mounted only the source directory.
 - Fix. Compose mounts the same CA filename inside the container and disables automatic creation of a directory if the certificate is missing.
 - Prevention. Check every path used by runtime configuration against the container working directory and mounts.
+
+## PDF upload size boundary
+
+- Mistake. The first route configured Multer to allow one extra byte because I assumed reaching the limit caused a rejection.
+- Detection. The HTTP smoke check sent a file one byte over 10 MiB and got HTTP 200.
+- Fix. Set Multer's limit to exactly 10 MiB.
+- Prevention. Test both the exact limit and one byte over it when changing upload limits.
+
+## Supabase Storage configuration errors
+
+- Mistake. The first upload flow returned the same message for a public bucket and a failed bucket lookup. The setup guide also left the distinction between the project API and the S3 endpoint implicit.
+- Detection. A private bucket still failed. A sanitized live check found the S3 endpoint in the configuration and confirmed that the project API rejected the S3-style key.
+- Fix. Validate the project URL and key format before contacting Storage, and report authentication, missing bucket, and public bucket errors separately.
+- Prevention. Test configuration and provider error responses as well as successful uploads.
+
+## Upload environment example
+
+- Mistake. I appended the Storage settings to an environment example that lacked a trailing newline. That joined the JWT placeholder and the project URL setting on one line.
+- Detection. I inspected the example before adding the embedding configuration and found the combined line.
+- Fix. Put each environment variable on its own line and add a blank `OPENAI_API_KEY=` placeholder.
+- Prevention. Verify the completed sample with dotenv after changing environment settings.
+
+## Indexing transaction test
+
+- Mistake. The first local PostgreSQL test adapter used its affected-row count for a SELECT.
+- Detection. The upload test reported that the owned document could not be indexed even though the SELECT had returned it.
+- Fix. Map the returned rows to the row count the application receives from node-postgres. The rerun saved the expected vectors and rolled back a failed second insert batch.
+- Prevention. Match the production driver's result shape when substituting a database client in tests.
+
+## OpenAI embedding credit failure
+
+- Mistake. The upload handler hid the cause of an exhausted API credit balance behind a generic embedding failure.
+- Detection. A short synthetic request reproduced the failure and returned OpenAI's `credit_balance_exhausted` code.
+- Fix. Return a specific, sanitized credit error while retaining the same failed-document handling.
+- Prevention. Include provider billing failures in the upload error checks.
+
+## Transformers.js TypeScript declarations
+
+- Mistake. The initial integration assumed that the published Transformers.js declarations would pass the backend's existing NodeNext type check. The environment object's provider setting also widened from a union to a string.
+- Detection. The strict build reported declaration errors inside the dependencies and rejected lookup of the configured provider.
+- Fix. Keep the provider setting as a literal union and skip checking third-party declaration files while retaining strict checks for backend source.
+- Prevention. Run the repository build as soon as a new SDK is added, then verify its runtime path separately.

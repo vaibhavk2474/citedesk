@@ -20,4 +20,31 @@ if (!url || (url.protocol !== "postgresql:" && url.protocol !== "postgres:") || 
   throw new Error("DATABASE_URL must be a valid PostgreSQL URI.");
 }
 
-export const env = { port, databaseUrl, nodeEnv: process.env.NODE_ENV };
+const supabaseUrl = process.env.SUPABASE_URL?.trim();
+if (supabaseUrl && URL.parse(supabaseUrl)?.protocol !== "https:") {
+  throw new Error("SUPABASE_URL must be a valid HTTPS project URL.");
+}
+
+const devDocumentOwnerId = process.env.DEV_DOCUMENT_OWNER_ID?.trim().toLowerCase();
+if (devDocumentOwnerId && !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(devDocumentOwnerId)) {
+  throw new Error("DEV_DOCUMENT_OWNER_ID must be a valid user UUID.");
+}
+
+const embeddingProvider = process.env.EMBEDDING_PROVIDER?.trim().toLowerCase() || "openai";
+if (embeddingProvider !== "openai" && embeddingProvider !== "gemini" && embeddingProvider !== "transformers") {
+  throw new Error("EMBEDDING_PROVIDER must be openai, gemini, or transformers.");
+}
+
+export const env = {
+  port,
+  databaseUrl,
+  nodeEnv: process.env.NODE_ENV,
+  supabaseUrl,
+  supabaseSecretKey: process.env.SUPABASE_SECRET_KEY?.trim(),
+  documentBucket: process.env.SUPABASE_DOCUMENTS_BUCKET?.trim() || "documents",
+  devDocumentOwnerId,
+  embeddingProvider,
+  openAiApiKey: process.env.OPENAI_API_KEY?.trim(),
+  geminiApiKey: process.env.GEMINI_API_KEY?.trim(),
+  transformersCacheDir: process.env.TRANSFORMERS_CACHE_DIR?.trim(),
+} as const;
