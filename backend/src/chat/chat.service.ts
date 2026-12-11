@@ -39,8 +39,8 @@ export async function answerDocumentQuestion(userId: string, { documentId, quest
   const document = await findOwnedDocument(documentId, userId).catch((cause: unknown) => {
     throw new AppError(500, "The document could not be checked.", "document_lookup_failed", { cause });
   });
-  if (!document) throw documentNotFound();
-  if (document.status === "processing") {
+  if (!document || document.status === "deleting") throw documentNotFound();
+  if (document.status === "uploading" || document.status === "queued" || document.status === "processing") {
     throw new AppError(409, "The document is still being indexed.", "document_processing");
   }
   if (document.status !== "ready") {

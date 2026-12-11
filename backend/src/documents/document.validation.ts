@@ -1,6 +1,7 @@
 import multer from "multer";
 import { AppError } from "../errors/app.error.js";
 import type { UserRequestHandler } from "../middleware/request-user.middleware.js";
+import { isUuid } from "../validation/uuid.validation.js";
 
 const maxFileSize = 10 * 1024 * 1024;
 const pdfHeader = Buffer.from("%PDF-");
@@ -10,6 +11,17 @@ const receiveFile = multer({
 }).single("file");
 
 export type PdfUploadHandler = UserRequestHandler<{ pdfFile: Express.Multer.File }>;
+export type DocumentIdHandler = UserRequestHandler<{ documentId: string }>;
+export type ReplacementUploadHandler = UserRequestHandler<{ documentId: string; pdfFile: Express.Multer.File }>;
+
+export const validateDocumentId: DocumentIdHandler = (request, response, next) => {
+  const { documentId } = request.params;
+  if (!isUuid(documentId)) {
+    throw new AppError(400, "Send a valid documentId UUID.", "invalid_document_id");
+  }
+  response.locals.documentId = documentId;
+  next();
+};
 
 export const parsePdfUpload: UserRequestHandler = (request, response, next) => {
   if (!request.is("multipart/form-data")) {

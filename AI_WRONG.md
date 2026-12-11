@@ -88,3 +88,9 @@
 - Mistake. The first refresh wrapper returned the Web Locks request directly. Its TypeScript declaration inferred a nested promise for an asynchronous callback.
 - Detection. The Next.js production build rejected the wrapper even though the linter passed.
 - Fix. Await the lock request in the async wrapper. The production build passed, and a two-tab browser test confirmed both tabs could refresh and recover after access expiry.
+
+## Interrupted upload recovery
+
+- Mistake. The first recovery code treated every error returned by Supabase Storage's `exists()` call as a temporary failure.
+- Detection. The installed SDK returns both false and an error for a missing object.
+- Fix. Recognize the SDK's missing-object results and keep retrying other Storage failures. The recovery test marked a missing upload failed and queued an upload whose response was interrupted after Storage saved it.

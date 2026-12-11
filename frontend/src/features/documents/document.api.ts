@@ -1,9 +1,18 @@
 import { authorizedRequest } from "@/features/auth/session.store";
-import type { DocumentListEntry, ReadyDocumentUpload } from "./document.types";
+import type { DocumentListEntry, DocumentReplacement, QueuedDocumentUpload } from "./document.types";
 
 const maxPdfBytes = 10 * 1024 * 1024;
 
 const documentsPath = "/api/v1/documents";
+
+function isDocumentReplacement(data: unknown): data is DocumentReplacement {
+  if (typeof data !== "object" || data === null) return false;
+  const row = data as Record<string, unknown>;
+  return typeof row.documentId === "string"
+    && typeof row.filename === "string"
+    && (row.status === "uploading" || row.status === "queued" || row.status === "processing" || row.status === "failed")
+    && (row.error === null || typeof row.error === "string");
+}
 
 function isDocumentListEntry(data: unknown): data is DocumentListEntry {
   if (typeof data !== "object" || data === null) return false;
@@ -11,8 +20,16 @@ function isDocumentListEntry(data: unknown): data is DocumentListEntry {
 
   return typeof row.documentId === "string"
     && typeof row.filename === "string"
-    && (row.status === "ready" || row.status === "processing" || row.status === "failed")
+    && (row.status === "uploading" || row.status === "queued" || row.status === "processing"
+      || row.status === "ready" || row.status === "failed" || row.status === "deleting")
     && (row.embeddingModel === null || typeof row.embeddingModel === "string")
+    && (row.sizeBytes === null || typeof row.sizeBytes === "number")
+    && (row.pageCount === null || typeof row.pageCount === "number")
+    && (row.chunkCount === null || typeof row.chunkCount === "number")
+    && (row.indexError === null || typeof row.indexError === "string")
+    && typeof row.deletionScheduled === "boolean"
+    && (row.replacesDocumentId === null || typeof row.replacesDocumentId === "string")
+    && (row.replacement === null || isDocumentReplacement(row.replacement))
     && typeof row.createdAt === "string"
     && typeof row.updatedAt === "string";
 }
@@ -37,22 +54,37 @@ export function validatePdf(file: File | null): string | undefined {
   if (file.size > maxPdfBytes) return "The PDF must be 10 MiB or smaller.";
 }
 
-function parseReadyUpload(data: unknown): ReadyDocumentUpload | undefined {
+function parseQueuedUpload(data: unknown): QueuedDocumentUpload | undefined {
   if (typeof data !== "object" || data === null) return;
-  if (!("status" in data) || data.status !== "ready"
+  if (!("status" in data) || data.status !== "queued"
     || !("documentId" in data) || typeof data.documentId !== "string"
     || !("filename" in data) || typeof data.filename !== "string"
-    || !("sizeBytes" in data) || typeof data.sizeBytes !== "number"
-    || !("pageCount" in data) || typeof data.pageCount !== "number"
-    || !("chunkCount" in data) || typeof data.chunkCount !== "number"
-    || !("embeddingModel" in data) || typeof data.embeddingModel !== "string") return;
+    || !("sizeBytes" in data) || typeof data.sizeBytes !== "number") return;
 
-  const { documentId, filename, sizeBytes, pageCount, chunkCount, embeddingModel } = data;
-  return { documentId, filename, sizeBytes, pageCount, chunkCount, embeddingModel };
+  const { documentId, filename, sizeBytes } = data;
+  return { documentId, filename, sizeBytes };
 }
 
-export function uploadDocument(file: File): Promise<ReadyDocumentUpload> {
+export function uploadDocument(file: File): Promise<QueuedDocumentUpload> {
+  return sendPdf(documentsPath, file);
+}
+
+export function replacePdf(documentId: string, file: File): Promise<QueuedDocumentUpload> {
+  return sendPdf(`${documentsPath}/${encodeURIComponent(documentId)}/replace`, file);
+}
+
+function sendPdf(path: string, file: File): Promise<QueuedDocumentUpload> {
   const body = new FormData();
   body.append("file", file);
-  return authorizedRequest(documentsPath, { method: "POST", body, signal: AbortSignal.timeout(180_000) }, parseReadyUpload);
+  return authorizedRequest(path, { method: "POST", body, signal: AbortSignal.timeout(180_000) }, parseQueuedUpload);
+}
+
+export function deletePdf(documentId: string): Promise<"deleted" | "deleting"> {
+  return authorizedRequest(`${documentsPath}/${encodeURIComponent(documentId)}`, {
+    method: "DELETE",
+    signal: AbortSignal.timeout(75_000),
+  }, (data) => {
+    if (data === undefined) return "deleted";
+    if (typeof data === "object" && data !== null && "status" in data && data.status === "deleting") return "deleting";
+  });
 }

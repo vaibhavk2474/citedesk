@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import { DocumentStatus } from "./document-status";
 import type { WorkspaceDocument } from "./document.types";
 
@@ -7,11 +7,13 @@ type DocumentSidebarProps = {
   selectedId: string | null;
   loading: boolean;
   error?: string;
+  notice?: string;
   mobileOpen: boolean;
   onReload: () => void;
   onSelect: (id: string) => void;
   onUpload: () => void;
   onShowDetails: (id: string) => void;
+  uploadButtonRef: RefObject<HTMLButtonElement | null>;
 };
 
 export function DocumentSidebar({
@@ -19,11 +21,13 @@ export function DocumentSidebar({
   selectedId,
   loading,
   error,
+  notice,
   mobileOpen,
   onReload,
   onSelect,
   onUpload,
   onShowDetails,
+  uploadButtonRef,
 }: DocumentSidebarProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const newestDocumentId = documents[0]?.id;
@@ -56,6 +60,7 @@ export function DocumentSidebar({
         <button
           className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-action px-3 text-sm font-semibold text-action-ink transition-colors hover:bg-action/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           onClick={onUpload}
+          ref={uploadButtonRef}
           type="button"
         >
           <span aria-hidden="true" className="text-lg leading-none">+</span>
@@ -64,6 +69,7 @@ export function DocumentSidebar({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]" ref={listRef}>
+        {notice && <p className="px-5 pt-3 text-sm text-muted" role="status">{notice}</p>}
         {loading && <p className="px-5 pt-4 text-sm text-muted" role="status">Loading documents…</p>}
         {error && (
           <div className="m-3 rounded-xl border border-error/25 bg-error/5 p-3 text-sm">

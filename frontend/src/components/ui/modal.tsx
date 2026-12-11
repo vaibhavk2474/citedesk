@@ -6,9 +6,10 @@ type ModalProps = {
   title: string;
   children: ReactNode;
   onClose: () => void;
+  closeDisabled?: boolean;
 };
 
-export function Modal({ title, children, onClose }: ModalProps) {
+export function Modal({ title, children, onClose, closeDisabled }: ModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -31,7 +32,7 @@ export function Modal({ title, children, onClose }: ModalProps) {
       className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/50"
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        if (!closeDisabled) onClose();
       }}
       ref={dialogRef}
     >
@@ -39,7 +40,8 @@ export function Modal({ title, children, onClose }: ModalProps) {
         <h2 className="pt-1 text-lg font-semibold tracking-tight wrap-anywhere" id={titleId}>{title}</h2>
         <button
           aria-label="Close dialog"
-          className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-xl leading-none text-muted hover:bg-workspace focus-visible:outline-2 focus-visible:outline-brand"
+          className="grid size-9 shrink-0 place-items-center rounded-lg text-xl leading-none text-muted enabled:cursor-pointer enabled:hover:bg-workspace focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50"
+          disabled={closeDisabled}
           onClick={onClose}
           type="button"
         >

@@ -15,6 +15,13 @@ export function ChatPanel({ document, turns, onAsk, onRetry }: ChatPanelProps) {
   const conversation = useRef<HTMLDivElement>(null);
   const followLatest = useRef(true);
   const pending = turns.some(({ state }) => state === "pending");
+  const replacementNotice = document?.replacement
+    ? document.replacement.status === "failed"
+      ? "Replacement failed. Chat still uses the current PDF."
+      : "Chat uses the current PDF while the replacement is being prepared."
+    : document?.replacesDocumentId && turns.length === 0
+      ? "Replacement ready. This chat uses the new PDF."
+      : undefined;
 
   const scrollToLatest = useCallback(() => {
     const scrollArea = conversation.current;
@@ -55,6 +62,11 @@ export function ChatPanel({ document, turns, onAsk, onRetry }: ChatPanelProps) {
       <header className="shrink-0 border-b border-line px-4 py-3 sm:px-8">
         <h1 className="text-sm font-semibold text-muted" id="chat-heading">Document chat</h1>
       </header>
+      {replacementNotice && (
+        <p className="shrink-0 border-b border-line bg-brand/5 px-4 py-2 text-sm text-muted sm:px-8" role="status">
+          {replacementNotice}
+        </p>
+      )}
 
       <div
         aria-label="Conversation"

@@ -20,6 +20,7 @@ export async function embedTexts(
   texts: readonly string[],
   { provider, model }: EmbeddingSelection,
   purpose: EmbeddingPurpose = "document",
+  signal?: AbortSignal,
 ): Promise<number[][]> {
   if (provider !== embeddingAdapter.provider || model !== embeddingAdapter.model) {
     throw new UnsupportedEmbeddingError();
@@ -32,8 +33,9 @@ export async function embedTexts(
   const vectors: number[][] = [];
   const { batchSize, dimensions } = embeddingAdapter;
   for (let start = 0; start < texts.length; start += batchSize) {
+    signal?.throwIfAborted();
     const input = texts.slice(start, start + batchSize);
-    const batch = await embeddingAdapter.embed(input, dimensions, purpose);
+    const batch = await embeddingAdapter.embed(input, dimensions, purpose, signal);
     if (batch.length !== input.length) throw new Error("The embedding provider returned an unexpected number of vectors.");
 
     for (const vector of batch) {

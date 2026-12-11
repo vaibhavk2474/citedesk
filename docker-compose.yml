@@ -1,19 +1,26 @@
+x-backend: &backend
+  build: ./backend
+  env_file:
+    - path: ./backend/.env
+      required: false
+  volumes:
+    - ./backend/src:/app/src:ro
+    - type: bind
+      source: ./backend/supabase-ca.crt
+      target: /app/supabase-ca.crt
+      read_only: true
+      bind:
+        create_host_path: false
+
 services:
   backend:
-    build: ./backend
-    env_file:
-      - path: ./backend/.env
-        required: false
+    <<: *backend
     environment:
       PORT: "5000"
       CHOKIDAR_USEPOLLING: "true"
     ports:
       - "127.0.0.1:5000:5000"
-    volumes:
-      - ./backend/src:/app/src:ro
-      - type: bind
-        source: ./backend/supabase-ca.crt
-        target: /app/supabase-ca.crt
-        read_only: true
-        bind:
-          create_host_path: false
+  worker:
+    <<: *backend
+    command: ["node", "--import", "tsx", "src/worker.ts"]
+    stop_grace_period: 45s

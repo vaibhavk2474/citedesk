@@ -4,7 +4,7 @@ CiteDesk is a ViralLens take-home project for chatting with private documents. I
 
 ## Run with Docker
 
-Complete the PostgreSQL setup below, then start Compose from the repository root.
+Complete the PostgreSQL setup and run the migrations, then start Compose from the repository root.
 
 ```sh
 docker compose up --build
@@ -16,7 +16,7 @@ Open [http://localhost:5000/health](http://localhost:5000/health) or run `curl -
 {"status":"ok","service":"citedesk-backend"}
 ```
 
-Compose publishes the port on the local machine and mounts the source directory for hot reload. Dependencies stay inside the image. Rebuild the image after changing dependencies or TypeScript configuration.
+Compose starts Express and the indexing worker. It publishes only the Express port and mounts the backend source in both containers. Dependencies stay inside the image. Rebuild the image after changing dependencies or TypeScript configuration.
 
 ## Run without Docker
 
@@ -29,7 +29,9 @@ npm run db:migrate
 npm run dev
 ```
 
-For a compiled build, run `npm run build` followed by `npm start` from `backend/`. The service defaults to port 5000. To change it locally, edit `PORT` in `backend/.env`.
+In a second terminal, run `npm run worker:dev` from `backend/`. Express and the worker share `backend/.env`, including the existing PostgreSQL, private Supabase Storage, and Gemini settings.
+
+For a compiled build, run `npm run build` from `backend/`, then run `npm start` and `npm run worker` in separate terminals. The HTTP service defaults to port 5000. To change it locally, edit `PORT` in `backend/.env`.
 
 ## Run the frontend
 
@@ -45,7 +47,7 @@ Open [http://localhost:3000](http://localhost:3000) for sign-in. The frontend al
 
 Create an account with a display name, email address, and password, or sign in with an existing account. The workspace requires a session. The avatar menu opens your profile and lets you log out. Edit your display name from Profile. Password reset is pending. The header theme button switches between light and dark mode.
 
-The workspace loads the user’s document list from Express, including files uploaded in earlier sessions. On mobile, use **Documents** to open the list. **Upload PDF** opens a dialog for one PDF of up to 10 MiB. The dialog closes after submission, and the sidebar tracks uploading and indexing. Open **Document details** from a row’s `⋯` button to see its status and available metadata. Upload-specific size, page count, and error details are available for the current session. Use **Refresh** to check the list again.
+The workspace loads the user’s document list from Express, including files uploaded in earlier sessions. On mobile, use **Documents** to open the list. **Upload PDF** opens a dialog for one PDF of up to 10 MiB. The sidebar polls every 2.5 seconds while an upload, indexing job, or scheduled deletion is active, and restores its status after a refresh. Open **Document details** from a row’s `⋯` button for its saved metadata and error message.
 
 The frontend calls Express at `http://localhost:5000` by default. Set `NEXT_PUBLIC_API_BASE_URL` in `frontend/.env.local` to change it. For local testing, use the same hostname on both sides, such as `localhost:3000` and `localhost:5000`, so the browser can send the refresh cookie. In production, serve both apps with HTTPS on the same site and set `FRONTEND_ORIGINS` in `backend/.env` to the exact frontend origins. Express allows local origins on ports 3000 and 3100 in development.
 
@@ -96,15 +98,43 @@ All three routes return `401 session_expired` if the access token is missing, in
 
 Create a private Supabase Storage bucket called `documents`. In `backend/.env`, set `SUPABASE_URL` to the project root URL (`https://<project-ref>.supabase.co`) and paste the full `sb_secret_` API key from Supabase Project Settings > API Keys into `SUPABASE_SECRET_KEY`. The S3 endpoint and credentials use a separate API. If the bucket has a different name, set `SUPABASE_DOCUMENTS_BUCKET`. Keep the secret key on the server.
 
-Apply the database migrations, then select an embedding provider using the settings below. Start the backend and send one PDF of up to 10 MiB as the multipart `file` field.
+Apply the database migrations and configure Gemini using the settings below. Start the backend and send one PDF of up to 10 MiB as the multipart `file` field.
 
 ```sh
 curl -i -H "Authorization: Bearer YOUR_ACCESS_TOKEN" -F "file=@sample.pdf" "http://localhost:5000/api/v1/documents"
 ```
 
-A successful upload returns HTTP 201 with a `ready` status, document ID, filename, file size, chunk count, embedding model, and extracted text by page. Supabase Storage holds the original PDF and `public.documents` holds the owner and storage key. Page numbers start at 1, and blank pages keep their positions. A missing file returns 400, a non-PDF returns 415, and an oversized file returns 413. A corrupt or password-protected PDF or one with no selectable text returns 422 with a specific error code.
+A successful upload returns HTTP 202 with `queued`, the document ID, filename, and file size. Express buffers the multipart PDF within the 10 MiB limit and writes the bytes to private Supabase Storage. PostgreSQL stores the storage key and indexing job. A missing file returns 400, a non-PDF returns 415, and an oversized file returns 413.
 
-Image-only pages require OCR. The API reports invalid Storage settings, rejected credentials, missing buckets, and public buckets before creating a document. A failed storage upload marks the document `failed`. Indexing runs in the upload request. If it fails after the PDF is stored, the API returns the document ID and keeps the original private. PostgreSQL rolls back any partial chunk writes.
+The worker downloads one PDF at a time, extracts page text, builds embeddings, and commits the chunks, page count, and ready status in one transaction. Corrupt, password-protected, and textless PDFs become **Failed** with a reason. Temporary indexing failures get up to three attempts. A worker restart leaves jobs in PostgreSQL. An expired lease lets another worker retry, and the old lease cannot publish its results. Image-only pages still require OCR.
+
+If a Storage write could not be confirmed, Express returns `502 document_upload_pending` with the document ID. The worker later checks whether the object arrived and either queues it or marks the upload failed. A connection dropped before Express receives the multipart bytes still needs a new upload. To test restart recovery, stop the worker, upload a PDF, and refresh the workspace. The PDF should stay queued. Restart the worker and check that the sidebar reaches **Ready**.
+
+## Delete a PDF
+
+Open the document's `⋯` menu, choose **Delete PDF**, and confirm. Express marks the owned document `deleting` so it can no longer be used for chat, removes the original from Supabase Storage, and deletes the document row. PostgreSQL cascades that deletion to the document's chunks and vectors.
+
+```sh
+curl -i -X DELETE -H "Authorization: Bearer YOUR_ACCESS_TOKEN" "http://localhost:5000/api/v1/documents/YOUR_DOCUMENT_UUID"
+```
+
+A completed deletion returns 204. A missing or foreign document returns `404 document_not_found`. Queued or indexing PDFs can be deleted, which cancels the job and prevents the worker from saving results. If the Storage upload is still uncertain, DELETE returns 202 with `deleting` and the worker finishes cleanup after a short grace period. If storage removal or database cleanup fails, the document stays in **Deletion pending** and can be retried from its details. Permanent deletion requires an unversioned bucket. [Supabase object deletion](https://supabase.com/docs/guides/storage/management/delete-objects)
+
+To verify, upload a PDF, save its document ID, delete it, and reload. Confirm it disappeared from the list, chat returns 404 for its ID, the object key is absent from Storage, and the document and chunk rows are absent from PostgreSQL. Repeat with a second account's token and confirm the PDF is still available to its owner after the 404.
+
+## Replace a PDF
+
+Open **Document details → Replace PDF** for a ready document and choose the incoming file. Explicit replacement links the two files. Ordinary uploads remain separate even if the filenames match.
+
+```sh
+curl -i -H "Authorization: Bearer YOUR_ACCESS_TOKEN" -F "file=@revised.pdf" "http://localhost:5000/api/v1/documents/YOUR_DOCUMENT_UUID/replace"
+```
+
+The route returns 202 and queues the new PDF under its own document ID and private Storage key. The original stays available during indexing. The sidebar shows replacement progress after refresh, and chat explains that it is still using the current PDF. A failed replacement shows its error and offers a retry while the current PDF stays ready.
+
+The worker makes the switch in one database transaction. It publishes the new index and retires the old document together, so a chat request using the old ID returns 404 after the switch. The workspace opens a fresh chat if you were viewing the old version. The confirmation appears in that chat. The worker then removes the retired PDF from Storage and deletes its chunks. Cleanup failures retry without making the retired document visible. Deleting the current PDF during replacement cancels the draft.
+
+To test, upload a PDF with a 30-day deadline and replace it with one that says 60 days. Refresh while the replacement indexes and confirm the sidebar still shows the pending replacement. Ask again when it is ready and check for a 60-day answer with a citation from the new PDF. Try a corrupt replacement and verify the previous copy still answers.
 
 ## Ask a PDF a question
 
@@ -125,7 +155,7 @@ For an owned, ready document, the backend checks that its stored provider and mo
 | --- | --- |
 | 200 | Returns `documentId`, the stored `embeddingModel`, and `generationModel`. The generation field is `null` if no passages qualified for generation. The status is `answered` with an `answer`, PDF `citations`, and up to five matching `passages`, or `insufficient_evidence` with a message and empty arrays. |
 | 400 | Malformed JSON, invalid document UUID, or invalid question. |
-| 404 | The document is missing or belongs to another owner. Both cases return `document_not_found`. |
+| 404 | The document is missing, belongs to another owner, or is pending deletion. All return `document_not_found`. |
 | 409 | The document is still indexing (`document_processing`), indexing failed (`document_failed`), or it uses an inactive embedding model (`document_reindex_required`). |
 | 413 | The JSON body exceeds 16 KiB. |
 | 415 | The request is missing an application/json body. |
@@ -174,6 +204,12 @@ The fifth migration adds display names and the session and token tables. Existin
 
 The sixth migration records the embedding provider alongside the model and backfills the provider on existing documents. It preserves all stored vectors.
 
+The seventh migration adds the `deleting` status used to block retrieval and resume incomplete deletions.
+
+The eighth migration adds queued upload and indexing jobs and stores size, page count, chunk count, and failure text on documents. Stop the older synchronous backend before applying it. It marks any leftover synchronous `processing` rows failed so they can be deleted.
+
+The ninth migration records predecessor IDs, allows hidden replacement drafts and retired copies, and enforces one active replacement per document. Existing PDFs keep their IDs and indexes.
+
 ## Test signup and private document access
 
 1. Run the migrations and start both apps. Visit `/workspace` in a signed-out browser. Confirm it redirects to sign-in.
@@ -185,4 +221,4 @@ The sixth migration records the embedding provider alongside the model and backf
 
 ## Scope
 
-CiteDesk supports account signup, sign-in, sessions, profiles, private PDF upload and indexing, and cited chat over one owned PDF. Document replacement, deletion, and evaluation on long table-heavy PDFs are pending.
+CiteDesk supports account signup, sign-in, sessions, profiles, private PDF upload and indexing, cited chat over one owned PDF, PDF replacement, and permanent deletion. Evaluation on long table-heavy PDFs is pending.

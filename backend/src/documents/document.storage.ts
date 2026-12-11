@@ -34,7 +34,7 @@ function getStorageClient() {
   return storageClient;
 }
 
-export async function getPrivateDocumentBucket() {
+export async function getPrivateDocumentBucket({ requireUnversioned = false } = {}) {
   const storage = getStorageClient();
   const { data, error } = await storage.getBucket(env.documentBucket);
 
@@ -60,6 +60,10 @@ export async function getPrivateDocumentBucket() {
     throw new DocumentStorageError("storage_bucket_public", "The configured document bucket must be private.");
   }
 
+  if (requireUnversioned && data.versioning_status && data.versioning_status !== "DISABLED") {
+    throw new DocumentStorageError("storage_versioning_enabled", "This storage bucket retains versions. Permanent deletion needs an unversioned document bucket.");
+  }
+
   return storage.from(env.documentBucket);
 }
 
@@ -76,4 +80,33 @@ export async function uploadPdf(
   if (error) {
     throw new DocumentStorageError("storage_upload_failed", "The PDF could not be saved to private storage.");
   }
+}
+
+export async function removePdf(storageKey: string): Promise<void> {
+  const bucket = await getPrivateDocumentBucket({ requireUnversioned: true });
+  const { error } = await bucket.remove([storageKey]);
+  if (error && !("code" in error && error.code === "NoSuchKey")) {
+    throw new DocumentStorageError("storage_delete_failed", "The PDF could not be removed from private storage.");
+  }
+}
+
+export async function downloadPdf(storageKey: string): Promise<Uint8Array> {
+  const bucket = await getPrivateDocumentBucket();
+  const { data, error } = await bucket.download(storageKey);
+  if (error || !data) {
+    throw new DocumentStorageError("storage_download_failed", "The PDF could not be read from private storage.");
+  }
+  return new Uint8Array(await data.arrayBuffer());
+}
+
+export async function storedPdfExists(storageKey: string): Promise<boolean> {
+  const bucket = await getPrivateDocumentBucket();
+  const { data, error } = await bucket.exists(storageKey);
+  if (!error) return data;
+
+  // The SDK returns both false and an error for a missing key.
+  const code = "code" in error ? error.code : undefined;
+  const status = "status" in error ? error.status : undefined;
+  if (code === "NoSuchKey" || (status === 404 && code === undefined)) return false;
+  throw new DocumentStorageError("storage_unavailable", "Storage could not confirm whether the upload finished.");
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { askDocument } from "./chat.api";
 import type { ChatRequest, ChatTurn } from "./chat.types";
 import { validateQuestion } from "./chat.validation";
@@ -68,5 +68,15 @@ export function useDocumentChat() {
     if (turn.state === "failed") submit(turn.request, turn.id);
   }
 
-  return { conversations, sendQuestion, retryQuestion };
+  const discardConversation = useCallback((documentId: string) => {
+    inFlight.current.get(documentId)?.abort();
+    inFlight.current.delete(documentId);
+    setConversations((current) => {
+      const remaining = { ...current };
+      delete remaining[documentId];
+      return remaining;
+    });
+  }, []);
+
+  return { conversations, sendQuestion, retryQuestion, discardConversation };
 }

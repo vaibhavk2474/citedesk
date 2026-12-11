@@ -16,6 +16,9 @@ type StorageErrorCode =
   | "storage_auth_failed"
   | "storage_bucket_missing"
   | "storage_bucket_public"
+  | "storage_versioning_enabled"
+  | "storage_delete_failed"
+  | "storage_download_failed"
   | "storage_upload_failed";
 
 export class DocumentStorageError extends Error {
@@ -24,30 +27,10 @@ export class DocumentStorageError extends Error {
   }
 }
 
-export class DocumentIndexingError extends Error {
-  constructor(
-    public readonly documentId: string,
-    public readonly code: "embedding_failed" | "indexing_failed",
-    options?: ErrorOptions,
-  ) {
-    super("The PDF was saved, but its text could not be indexed.", options);
-  }
-}
-
-const indexingErrorStatus = {
-  embedding_failed: 502,
-  indexing_failed: 500,
-};
-
 export function toDocumentUploadError(cause: unknown): AppError {
+  if (cause instanceof AppError) return cause;
   if (cause instanceof PdfExtractionError) {
     return new AppError(422, cause.message, cause.code, { cause });
-  }
-  if (cause instanceof DocumentIndexingError) {
-    return new AppError(indexingErrorStatus[cause.code], cause.message, cause.code, {
-      cause,
-      documentId: cause.documentId,
-    });
   }
   if (cause instanceof DocumentStorageError) {
     const status = cause.code === "storage_upload_failed" ? 502 : 503;
