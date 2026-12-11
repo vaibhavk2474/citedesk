@@ -8,8 +8,12 @@ const cookieOptions: CookieOptions = {
   httpOnly: true,
   secure,
   sameSite: "strict",
-  path: secure ? "/" : "/api/v1/auth",
+  path: "/",
 };
+
+function clearLegacyDevelopmentCookie(response: Response) {
+  if (!secure) response.clearCookie(cookieName, { ...cookieOptions, path: "/api/v1/auth" });
+}
 
 export function readRefreshCookie(request: Request): string | undefined {
   const prefix = `${cookieName}=`;
@@ -19,9 +23,11 @@ export function readRefreshCookie(request: Request): string | undefined {
 }
 
 export function setRefreshCookie(response: Response, token: string, expires: Date) {
+  clearLegacyDevelopmentCookie(response);
   response.cookie(cookieName, token, { ...cookieOptions, expires });
 }
 
 export function clearRefreshCookie(response: Response) {
+  clearLegacyDevelopmentCookie(response);
   response.clearCookie(cookieName, cookieOptions);
 }
