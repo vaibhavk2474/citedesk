@@ -40,9 +40,11 @@ npm ci
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) for sign-in. The frontend also has `/sign-up`, `/forgot-password`, `/reset-password`, and a workspace shell at `/workspace`. If port 3000 is unavailable, use `npm run dev -- --port 3100` and open the same routes on port 3100.
+Open [http://localhost:3000](http://localhost:3000) for sign-in. The frontend also has `/sign-up`, `/forgot-password`, `/reset-password`, and a workspace at `/workspace`. If port 3000 is unavailable, use `npm run dev -- --port 3100` and open the same routes on port 3100.
 
 The account forms validate input in the browser and show a preview notice on valid submission. Authentication and password-reset emails are pending. The workspace is open for preview. Use the header theme button to switch between light and dark mode. The frontend initially follows the system preference and remembers your choice in the browser.
+
+The workspace starts with ten sample PDFs. The list scrolls independently of the upload controls. On mobile, open it with **Documents**. Select a ready file to show its name in the workspace. **Upload PDF** adds a sample entry at the top and selects it. The preview uses sample metadata held in memory, so refreshing resets the list. Real uploads and chat are pending.
 
 Run `npm run lint` and `npm run build` from `frontend/` to verify the frontend.
 
