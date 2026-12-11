@@ -4,19 +4,42 @@ CiteDesk is a ViralLens take-home project for chatting with private documents. I
 
 ## Run with Docker
 
-Complete the PostgreSQL setup and run the migrations, then start Compose from the repository root.
+Configure `backend/.env` for Supabase PostgreSQL, private Storage, and Gemini, and place the Supabase CA certificate in `backend/supabase-ca.crt`. For a new database or after a schema update, run the migrations from the repository root.
+
+```sh
+docker compose run --rm --build backend npm run db:migrate
+```
+
+Start Next.js, Express, and the indexing worker together.
 
 ```sh
 docker compose up --build
 ```
 
-Open [http://localhost:5000/health](http://localhost:5000/health) or run `curl -i http://localhost:5000/health`. The service returns HTTP 200 with this JSON:
+Open the [CiteDesk sign-in page](http://localhost:3000) and check the [Express health endpoint](http://localhost:5000/health). To verify the worker, upload a PDF and wait for **Ready** in the sidebar.
 
 ```json
 {"status":"ok","service":"citedesk-backend"}
 ```
 
-Compose starts Express and the indexing worker. It publishes only the Express port and mounts the backend source in both containers. Dependencies stay inside the image. Rebuild the image after changing dependencies or TypeScript configuration.
+The browser calls Express at `http://localhost:5000`. Use `localhost` in the browser and include `http://localhost:3000` if you set a custom `FRONTEND_ORIGINS` allowlist. Compose mounts the app source for local development, and each image installs its own dependencies. Rebuild after changing dependencies or files copied by a Dockerfile.
+
+## Run the API and worker on Render
+
+The Free Node Web Service can run Express and the PDF worker together. The combined startup command stops the service if either process exits unexpectedly. Keep the deployed frontend pointed at the same API URL. [Render free service limits](https://render.com/docs/free)
+
+| Setting | Value |
+| --- | --- |
+| Root Directory | `backend` |
+| Build Command | `npm ci --include=dev && npm run build` |
+| Start Command | `node dist/service.js` |
+| Health Check Path | `/health` |
+
+If Root Directory is blank, prefix the Build and Start commands with `cd backend &&`. Keep the existing Supabase and Gemini environment variables in the dashboard. Run any pending migrations from `backend/` before deploying. [Render monorepo settings](https://render.com/docs/monorepo-support)
+
+After redeploying, check the logs for both `CiteDesk backend listening` and `CiteDesk document worker is running.` Upload a PDF, wait for **Ready**, then ask a question about it.
+
+The API and worker sleep together after 15 minutes without inbound traffic. The worker resumes polling when the service wakes and can reclaim interrupted jobs after their leases expire. [Render free service limits](https://render.com/docs/free)
 
 ## Run without Docker
 
@@ -33,7 +56,7 @@ In a second terminal, run `npm run worker:dev` from `backend/`. Express and the 
 
 For a compiled build, run `npm run build` from `backend/`, then run `npm start` and `npm run worker` in separate terminals. The HTTP service defaults to port 5000. To change it locally, edit `PORT` in `backend/.env`.
 
-## Run the frontend
+## Run the frontend without Docker
 
 From the repository root, install and run the Next.js app.
 

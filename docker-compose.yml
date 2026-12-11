@@ -13,6 +13,15 @@ x-backend: &backend
         create_host_path: false
 
 services:
+  frontend:
+    build: ./frontend
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: "http://localhost:5000"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./frontend/src:/app/src:ro
+
   backend:
     <<: *backend
     environment:
