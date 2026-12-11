@@ -2,6 +2,17 @@
 
 CiteDesk is a ViralLens take-home app for asking questions about private PDFs.
 
+## How I used AI
+
+I used Codex to work through implementation, tests, and documentation in the repo. I used Claude chat to compare embedding options and discuss why an upload could fail during indexing. I also exercised the API in Postman while building the upload and chat flows.
+
+These are examples of instructions I used, paraphrased from the working chats.
+
+- Explain the plan first. Change code only after I approve the step.
+- Keep upload and indexing separate. Once the PDF and job are saved, let the worker finish indexing even if the browser reloads.
+- Check that the selected PDF belongs to the signed-in user. Answer from that PDF, cite the pages, and say when the evidence is insufficient.
+- Keep Express code split by responsibility. Use filenames such as `document.controller.ts` and keep request validation and error handling in their own files.
+
 ## Current state
 
 - `frontend/` uses the Next.js App Router, strict TypeScript, Tailwind CSS, and Biome linting. The public layout frames account pages. The private layout provides the workspace header and mounts `SessionGate`, which restores or checks the session before rendering workspace content.
