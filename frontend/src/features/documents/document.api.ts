@@ -1,11 +1,9 @@
-import { requestJson } from "@/lib/api/api-client";
+import { authorizedRequest } from "@/features/auth/session.store";
 import type { DocumentListEntry, ReadyDocumentUpload } from "./document.types";
 
 const maxPdfBytes = 10 * 1024 * 1024;
 
-function documentsPath(userId: string) {
-  return `/api/v1/documents?${new URLSearchParams({ userId })}`;
-}
+const documentsPath = "/api/v1/documents";
 
 function isDocumentListEntry(data: unknown): data is DocumentListEntry {
   if (typeof data !== "object" || data === null) return false;
@@ -24,8 +22,8 @@ function parseDocumentList(data: unknown): DocumentListEntry[] | undefined {
   if (Array.isArray(data.documents) && data.documents.every(isDocumentListEntry)) return data.documents;
 }
 
-export function getDocuments(userId: string, signal: AbortSignal): Promise<DocumentListEntry[]> {
-  return requestJson(documentsPath(userId), {
+export function getDocuments(signal: AbortSignal): Promise<DocumentListEntry[]> {
+  return authorizedRequest(documentsPath, {
     method: "GET",
     cache: "no-store",
     signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
@@ -53,8 +51,8 @@ function parseReadyUpload(data: unknown): ReadyDocumentUpload | undefined {
   return { documentId, filename, sizeBytes, pageCount, chunkCount, embeddingModel };
 }
 
-export function uploadDocument(userId: string, file: File): Promise<ReadyDocumentUpload> {
+export function uploadDocument(file: File): Promise<ReadyDocumentUpload> {
   const body = new FormData();
   body.append("file", file);
-  return requestJson(documentsPath(userId), { method: "POST", body, signal: AbortSignal.timeout(180_000) }, parseReadyUpload);
+  return authorizedRequest(documentsPath, { method: "POST", body, signal: AbortSignal.timeout(180_000) }, parseReadyUpload);
 }

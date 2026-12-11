@@ -5,7 +5,6 @@ import type { WorkspaceDocument } from "./document.types";
 type DocumentSidebarProps = {
   documents: readonly WorkspaceDocument[];
   selectedId: string | null;
-  hasUser: boolean;
   loading: boolean;
   error?: string;
   mobileOpen: boolean;
@@ -18,7 +17,6 @@ type DocumentSidebarProps = {
 export function DocumentSidebar({
   documents,
   selectedId,
-  hasUser,
   loading,
   error,
   mobileOpen,
@@ -44,7 +42,7 @@ export function DocumentSidebar({
         <div className="flex items-baseline justify-between gap-2">
           <h2 className="sr-only text-sm font-semibold md:not-sr-only">Documents</h2>
           {documents.length > 0 && <span className="text-xs text-muted md:ml-auto">{documents.length} files</span>}
-          {hasUser && !error && (
+          {!error && (
             <button
               className="rounded text-xs font-medium text-brand enabled:cursor-pointer enabled:hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:text-muted"
               disabled={loading}
@@ -66,7 +64,6 @@ export function DocumentSidebar({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]" ref={listRef}>
-        {!hasUser && <p className="px-5 py-4 text-sm text-muted">Add your user ID to the workspace URL to see your documents.</p>}
         {loading && <p className="px-5 pt-4 text-sm text-muted" role="status">Loading documents…</p>}
         {error && (
           <div className="m-3 rounded-xl border border-error/25 bg-error/5 p-3 text-sm">
@@ -80,7 +77,7 @@ export function DocumentSidebar({
             </button>
           </div>
         )}
-        {hasUser && !loading && !error && documents.length === 0 && (
+        {!loading && !error && documents.length === 0 && (
           <p className="px-5 py-4 text-sm text-muted">No PDFs yet. Upload one to get started.</p>
         )}
         <ul className="space-y-1 px-3 py-3">

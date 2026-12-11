@@ -3,7 +3,7 @@ import { askDocument } from "./chat.api";
 import type { ChatRequest, ChatTurn } from "./chat.types";
 import { validateQuestion } from "./chat.validation";
 
-export function useDocumentChat(userId?: string) {
+export function useDocumentChat() {
   const [conversations, setConversations] = useState<Record<string, ChatTurn[]>>({});
   const inFlight = useRef(new Map<string, AbortController>());
   const nextTurnId = useRef(1);
@@ -19,7 +19,7 @@ export function useDocumentChat(userId?: string) {
   function submit(request: ChatRequest, turnId?: number): boolean {
     const question = validateQuestion(request.question);
     const { documentId } = request;
-    if (!userId || !documentId || !question || inFlight.current.has(documentId)) return false;
+    if (!documentId || !question || inFlight.current.has(documentId)) return false;
 
     const pendingTurn: ChatTurn = {
       id: turnId ?? nextTurnId.current++,
@@ -48,7 +48,7 @@ export function useDocumentChat(userId?: string) {
       }));
     }
 
-    askDocument(userId, pendingTurn.request, controller.signal).then(
+    askDocument(pendingTurn.request, controller.signal).then(
       (response) => finish({ ...pendingTurn, state: "complete", response }),
       (error: unknown) => finish({
         ...pendingTurn,

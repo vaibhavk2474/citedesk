@@ -82,3 +82,9 @@
 - Detection. A live test with synthetic résumé text expected insufficient evidence and received a cited answer.
 - Fix. Define an explicit insufficient-evidence status, show a salary question as an example, and accept only answered responses with verified quotes. The live rerun abstained on both unrelated questions.
 - Prevention. Exercise answerable and unanswerable questions whenever the generation prompt changes. Exact quote matching alone cannot establish relevance.
+
+## Browser session lock
+
+- Mistake. The first refresh wrapper returned the Web Locks request directly. Its TypeScript declaration inferred a nested promise for an asynchronous callback.
+- Detection. The Next.js production build rejected the wrapper even though the linter passed.
+- Fix. Await the lock request in the async wrapper. The production build passed, and a two-tab browser test confirmed both tabs could refresh and recover after access expiry.

@@ -16,9 +16,9 @@ import { ApiError } from "@/lib/api/api-client";
 type WorkspaceDialog = { type: "upload" } | { type: "details"; id: string };
 const emptyConversation: readonly ChatTurn[] = [];
 
-export function Workspace({ userId }: { userId?: string }) {
-  const documentList = useDocumentList(userId);
-  const chat = useDocumentChat(userId);
+export function Workspace() {
+  const documentList = useDocumentList();
+  const chat = useDocumentChat();
   const [uploads, setUploads] = useState<WorkspaceDocument[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -48,7 +48,7 @@ export function Workspace({ userId }: { userId?: string }) {
   }
 
   async function startUpload(file: File) {
-    if (!userId || inFlight.current) return;
+    if (inFlight.current) return;
     inFlight.current = true;
 
     const id = `upload-${nextUpload.current++}`;
@@ -63,7 +63,7 @@ export function Workspace({ userId }: { userId?: string }) {
     setUploadNotice(`Uploading and indexing ${file.name}.`);
 
     try {
-      const upload = await uploadDocument(userId, file);
+      const upload = await uploadDocument(file);
       const { filename, documentId, embeddingModel, ...details } = upload;
       setUploads((current) => current.map((document) =>
         document.id === id ? { id, documentId, filename, embeddingModel, status: "ready", upload: details } : document,
@@ -112,7 +112,6 @@ export function Workspace({ userId }: { userId?: string }) {
       <DocumentSidebar
         documents={documents}
         error={documentList.error}
-        hasUser={Boolean(userId)}
         loading={documentList.loading}
         mobileOpen={mobileOpen}
         onReload={documentList.reload}
@@ -137,7 +136,6 @@ export function Workspace({ userId }: { userId?: string }) {
         <DocumentUploadDialog
           onClose={() => setDialog(null)}
           onUpload={startUpload}
-          unavailableMessage={userId ? undefined : "Open /workspace?userId=YOUR_USER_UUID before uploading."}
           uploading={uploading}
         />
       )}

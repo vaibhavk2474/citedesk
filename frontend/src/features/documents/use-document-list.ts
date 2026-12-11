@@ -8,20 +8,20 @@ type DocumentListState = {
   error?: string;
 };
 
-export function useDocumentList(userId?: string) {
-  const [state, setState] = useState<DocumentListState>({ rows: [], loading: Boolean(userId) });
+export function useDocumentList() {
+  const [state, setState] = useState<DocumentListState>({ rows: [], loading: true });
   const activeRequest = useRef<AbortController | null>(null);
   const mounted = useRef(false);
 
   const reload = useCallback(() => {
-    if (!userId || !mounted.current) return;
+    if (!mounted.current) return;
 
     activeRequest.current?.abort();
     const controller = new AbortController();
     activeRequest.current = controller;
 
     setState((current) => ({ rows: current.rows, loading: true }));
-    getDocuments(userId, controller.signal).then(
+    getDocuments(controller.signal).then(
       (rows) => {
         if (!controller.signal.aborted) setState({ rows, loading: false });
       },
@@ -34,7 +34,7 @@ export function useDocumentList(userId?: string) {
         }));
       },
     );
-  }, [userId]);
+  }, []);
 
   useEffect(() => {
     mounted.current = true;

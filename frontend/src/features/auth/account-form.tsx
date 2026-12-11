@@ -1,16 +1,18 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
+import { startSession } from "./session.store";
 
 type AccountAction = "sign-in" | "sign-up" | "forgot-password" | "reset-password";
-type FieldName = "email" | "password" | "confirmPassword";
+type FieldName = "displayName" | "email" | "password" | "confirmPassword";
 type AccountField = {
   name: FieldName;
   label: string;
-  type: "email" | "password";
-  autoComplete: "email" | "current-password" | "new-password";
+  type: "text" | "email" | "password";
+  autoComplete: "name" | "email" | "current-password" | "new-password";
 };
 type FieldErrors = Partial<Record<FieldName, string>>;
 
@@ -39,7 +41,11 @@ const accounts = {
   "sign-up": {
     title: "Create an account",
     description: "Set up your CiteDesk workspace.",
-    fields: [emailField, ...newPasswordFields],
+    fields: [
+      { name: "displayName", label: "Display name", type: "text", autoComplete: "name" },
+      emailField,
+      ...newPasswordFields,
+    ],
     actionLabel: "Create account",
     footerText: "Already have an account?",
     footerLink: { href: "/sign-in", label: "Sign in" },
@@ -67,21 +73,27 @@ const accounts = {
   footerLink: { href: string; label: string };
 }>;
 
-const minPasswordLength = 8;
+const minPasswordLength = 10;
 const linkClass = "rounded-sm font-semibold text-brand underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
 export function AccountForm({ action }: { action: AccountAction }) {
   const account = accounts[action];
+  const router = useRouter();
   const [errors, setErrors] = useState<FieldErrors>({});
   const [showPreviewNotice, setShowPreviewNotice] = useState(false);
   const [isInteractive, setIsInteractive] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [requestError, setRequestError] = useState("");
+  const [visiblePasswords, setVisiblePasswords] = useState<Partial<Record<FieldName, boolean>>>({});
 
   useEffect(() => {
     setIsInteractive(true);
   }, []);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) return;
+    setRequestError("");
     const form = event.currentTarget;
     const values = new FormData(form);
     const fieldErrors: FieldErrors = {};
@@ -90,13 +102,15 @@ export function AccountForm({ action }: { action: AccountAction }) {
       const input = form.elements.namedItem(field.name);
       if (!(input instanceof HTMLInputElement)) continue;
 
-      if (input.validity.valueMissing) {
+      if (input.validity.valueMissing || (field.name === "displayName" && !input.value.trim())) {
         fieldErrors[field.name] = `Enter your ${field.label.toLowerCase()}.`;
       } else if (input.validity.typeMismatch) {
         fieldErrors[field.name] = "Enter a valid email address.";
       } else if (field.name === "password" && field.autoComplete === "new-password"
-        && input.value.length < minPasswordLength) {
+        && [...input.value].length < minPasswordLength) {
         fieldErrors.password = `Use at least ${minPasswordLength} characters.`;
+      } else if (field.name === "password" && new TextEncoder().encode(input.value).length > 72) {
+        fieldErrors.password = "Use a password of up to 72 UTF-8 bytes.";
       } else if (field.name === "confirmPassword" && input.value !== values.get("password")) {
         fieldErrors.confirmPassword = "The passwords do not match.";
       }
@@ -108,7 +122,26 @@ export function AccountForm({ action }: { action: AccountAction }) {
     if (firstInvalidInput instanceof HTMLInputElement) {
       requestAnimationFrame(() => firstInvalidInput.focus());
     }
-    setShowPreviewNotice(!firstInvalidField);
+    if (firstInvalidField) return;
+    if (action === "forgot-password" || action === "reset-password") {
+      setShowPreviewNotice(true);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const displayName = action === "sign-up" ? String(values.get("displayName") ?? "").trim() : undefined;
+      await startSession(action, {
+        email: String(values.get("email") ?? "").trim(),
+        password: String(values.get("password") ?? ""),
+        displayName,
+      });
+      router.replace("/workspace");
+    } catch (failure) {
+      setRequestError(failure instanceof Error ? failure.message : "Could not complete the request.");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -121,6 +154,9 @@ export function AccountForm({ action }: { action: AccountAction }) {
       <form className="space-y-5" method="post" noValidate onSubmit={handleSubmit}>
         {account.fields.map((field) => {
           const error = errors[field.name];
+          const isPassword = field.type === "password";
+          const isVisible = isPassword && visiblePasswords[field.name];
+          const visibilityLabel = field.name === "confirmPassword" ? "password confirmation" : field.label.toLowerCase();
           const hint = field.name === "password" && field.autoComplete === "new-password"
             ? `Use at least ${minPasswordLength} characters.`
             : undefined;
@@ -135,18 +171,35 @@ export function AccountForm({ action }: { action: AccountAction }) {
                   </Link>
                 )}
               </div>
-              <input
-                aria-describedby={error || hint ? `${field.name}-message` : undefined}
-                aria-invalid={error ? true : undefined}
-                autoComplete={field.autoComplete}
-                className={`h-12 w-full rounded-xl border bg-surface px-3.5 text-base text-ink outline-none transition-colors focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/25 ${error ? "border-error" : "border-line"}`}
-                id={field.name}
-                minLength={hint ? minPasswordLength : undefined}
-                name={field.name}
-                onChange={() => setShowPreviewNotice(false)}
-                required
-                type={field.type}
-              />
+              <div className="relative">
+                <input
+                  aria-describedby={error || hint ? `${field.name}-message` : undefined}
+                  aria-invalid={error ? true : undefined}
+                  autoComplete={field.autoComplete}
+                  className={`h-12 w-full rounded-xl border bg-surface px-3.5 text-base text-ink outline-none transition-colors focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/25 ${error ? "border-error" : "border-line"} ${isPassword ? "pr-20 [&::-ms-reveal]:hidden" : ""}`}
+                  id={field.name}
+                  maxLength={field.name === "displayName" ? 80 : field.name === "email" ? 254 : undefined}
+                  minLength={hint ? minPasswordLength : undefined}
+                  name={field.name}
+                  onChange={() => {
+                    setShowPreviewNotice(false);
+                    setRequestError("");
+                  }}
+                  required
+                  type={isVisible ? "text" : field.type}
+                />
+                {isPassword && (
+                  <button
+                    aria-controls={field.name}
+                    aria-label={`${isVisible ? "Hide" : "Show"} ${visibilityLabel}`}
+                    className="absolute right-1 top-0.5 min-h-11 min-w-14 cursor-pointer rounded-lg px-2.5 text-sm font-semibold text-brand hover:bg-brand/10 focus-visible:outline-2 focus-visible:outline-brand"
+                    onClick={() => setVisiblePasswords((current) => ({ ...current, [field.name]: !current[field.name] }))}
+                    type="button"
+                  >
+                    {isVisible ? "Hide" : "Show"}
+                  </button>
+                )}
+              </div>
               {(error || hint) && (
                 <p className={`text-sm ${error ? "text-error" : "text-muted"}`} id={`${field.name}-message`}>
                   {error ?? hint}
@@ -158,14 +211,15 @@ export function AccountForm({ action }: { action: AccountAction }) {
 
         <button
           className="min-h-12 w-full cursor-pointer rounded-xl bg-action px-4 py-2 text-sm font-semibold text-action-ink transition-colors hover:bg-action/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed"
-          disabled={!isInteractive}
+          disabled={!isInteractive || submitting}
           type="submit"
         >
-          {account.actionLabel}
+          {submitting ? "Please wait…" : account.actionLabel}
         </button>
+        {requestError && <p className="text-sm text-error" role="alert">{requestError}</p>}
         {showPreviewNotice && (
           <p className="rounded-xl border border-line bg-workspace px-4 py-3 text-sm text-muted" role="status">
-            Account services aren’t connected in this preview.
+            Password reset is not available yet.
           </p>
         )}
       </form>

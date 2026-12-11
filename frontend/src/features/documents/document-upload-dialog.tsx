@@ -3,20 +3,18 @@ import { Modal } from "@/components/ui/modal";
 import { validatePdf } from "./document.api";
 
 type DocumentUploadDialogProps = {
-  unavailableMessage?: string;
   uploading: boolean;
   onUpload: (file: File) => void;
   onClose: () => void;
 };
 
-export function DocumentUploadDialog({ unavailableMessage, uploading, onUpload, onClose }: DocumentUploadDialogProps) {
+export function DocumentUploadDialog({ uploading, onUpload, onClose }: DocumentUploadDialogProps) {
   const fileId = useId();
   const helpId = useId();
   const errorId = useId();
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string>();
-  const notice = unavailableMessage
-    ?? (uploading ? "A PDF is uploading and indexing. You can keep using the workspace while it finishes." : undefined);
+  const notice = uploading ? "A PDF is uploading and indexing. You can keep using the workspace while it finishes." : undefined;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

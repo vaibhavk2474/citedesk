@@ -1,4 +1,4 @@
-import { requestJson } from "@/lib/api/api-client";
+import { authorizedRequest } from "@/features/auth/session.store";
 import type { ChatCitation, ChatPassage, ChatRequest, ChatResponse } from "./chat.types";
 
 const chatRequestTimeoutMs = 300_000;
@@ -64,13 +64,11 @@ function parseChatResponse(data: unknown, documentId: string): ChatResponse | un
 }
 
 export function askDocument(
-  userId: string,
   request: ChatRequest,
   signal: AbortSignal,
 ): Promise<ChatResponse> {
-  const query = new URLSearchParams({ userId });
-  return requestJson(
-    `/api/v1/chat?${query}`,
+  return authorizedRequest(
+    "/api/v1/chat",
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },

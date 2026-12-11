@@ -1,6 +1,6 @@
 # CiteDesk
 
-CiteDesk is a ViralLens take-home project for chatting with private documents. The initial milestone provides an Express service written in strict TypeScript and a health endpoint.
+CiteDesk is a ViralLens take-home project for chatting with private documents. It uses a Next.js frontend and an Express API in TypeScript.
 
 ## Run with Docker
 
@@ -25,6 +25,7 @@ Use Node.js 22 LTS (22.13 or later) and npm. Set `DATABASE_URL` in `backend/.env
 ```sh
 cd backend
 npm ci
+npm run db:migrate
 npm run dev
 ```
 
@@ -42,11 +43,11 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000) for sign-in. The frontend also has `/sign-up`, `/forgot-password`, `/reset-password`, and a workspace at `/workspace`. If port 3000 is unavailable, use `npm run dev -- --port 3100` and open the same routes on port 3100.
 
-The account forms validate input in the browser and show a preview notice on valid submission. Authentication and password-reset emails are pending. The workspace is open for preview. Use the header theme button to switch between light and dark mode. The frontend initially follows the system preference and remembers your choice in the browser.
+Create an account with a display name, email address, and password, or sign in with an existing account. The workspace requires a session. The avatar menu opens your profile and lets you log out. Edit your display name from Profile. Password reset is pending. The header theme button switches between light and dark mode.
 
 The workspace loads the user’s document list from Express, including files uploaded in earlier sessions. On mobile, use **Documents** to open the list. **Upload PDF** opens a dialog for one PDF of up to 10 MiB. The dialog closes after submission, and the sidebar tracks uploading and indexing. Open **Document details** from a row’s `⋯` button to see its status and available metadata. Upload-specific size, page count, and error details are available for the current session. Use **Refresh** to check the list again.
 
-Open `/workspace?userId=YOUR_USER_UUID` with the UUID of an existing user. The workspace sends that ID when listing and uploading PDFs. It calls Express at `http://localhost:5000` by default. Override `NEXT_PUBLIC_API_BASE_URL` in `frontend/.env.local` if Express uses a different address. Express allows local frontend origins on ports 3000 and 3100 in development. Set `FRONTEND_ORIGINS` in `backend/.env` to a comma-separated list of allowed browser origins for other setups. Restart both services after changing their configuration.
+The frontend calls Express at `http://localhost:5000` by default. Set `NEXT_PUBLIC_API_BASE_URL` in `frontend/.env.local` to change it. For local testing, use the same hostname on both sides, such as `localhost:3000` and `localhost:5000`, so the browser can send the refresh cookie. In production, serve both apps with HTTPS on the same site and set `FRONTEND_ORIGINS` in `backend/.env` to the exact frontend origins. Express allows local origins on ports 3000 and 3100 in development.
 
 Only ready files can be selected. The chat composer sends the question and selected document ID to Express. The workspace shows the complete answer and expandable citations, or an insufficient-evidence message. Failed questions can be retried in place. Switching files preserves each conversation for the current browser session. Refreshing the page reloads the document list and clears chat history.
 
@@ -62,17 +63,34 @@ Run `npm run lint` and `npm run build` from `frontend/` to verify the frontend.
 - `backend/src/db/database.pool.ts` exports one PostgreSQL pool per server process. Database code imports the same `pool` for queries.
 - `backend/src/chat/` validates requests, embeds questions, and retrieves passages from the selected document. `backend/src/generation/` selects and verifies excerpts for the cited answer.
 
+## Accounts and access
+
+Account routes below are relative to `/api/v1`. For API testing, send `X-CiteDesk-Auth: 1` on account POST requests and preserve the refresh cookie in the client.
+
+| Method and path | Input and result |
+| --- | --- |
+| `POST /auth/sign-up` | JSON with `displayName`, `email`, and `password`. Returns 201 with `user` and `accessToken` and sets the refresh cookie. |
+| `POST /auth/sign-in` | JSON with `email` and `password`. Returns 200 with `user` and `accessToken` and sets the refresh cookie. |
+| `POST /auth/refresh` | Uses the refresh cookie. Returns 200 with a new access token and rotates the cookie. |
+| `POST /auth/logout` | Revokes the cookie's session and clears the cookie. Returns 204. |
+| `GET /auth/me` | Uses the bearer access token. Returns the current user's profile. |
+| `PATCH /auth/me` | Uses the bearer access token and JSON with `displayName`. Returns the updated profile. |
+
+The access token lasts up to 15 minutes and stays in browser memory. A seven-day refresh session restores access on reload. The refresh token stays in an HttpOnly, SameSite=Strict cookie with Secure enabled in production. PostgreSQL stores only hashes of both tokens. Reusing a rotated refresh token after a five-second concurrency window revokes that session. Within the window, the API returns 409 and issues no token. The frontend coordinates refreshes across tabs with Web Locks where available and retries once on that conflict. Logout revokes access tokens for that session immediately.
+
+Passwords use bcrypt with cost 12. New passwords require at least 10 characters and must fit within bcrypt's 72-byte limit. Signup and login share a per-IP rate limit in the Express process. Multiple backend replicas would need a shared limiter. Password reset, email verification, and scheduled cleanup of expired sessions are outside this milestone.
+
 ## List documents
 
-Copy an existing user UUID from `public.users` or use the UUID printed by `npm run db:seed`. Pass it as `userId` on listing, upload, and chat requests. These routes accept the supplied UUID in every environment. Caller authentication is pending, so anyone who can reach the API and knows a user’s UUID can access that user’s documents.
+Send the access token from signup or login as a bearer credential. Express derives the document owner from that token for list, upload, and chat.
 
 ```sh
-curl -i "http://localhost:5000/api/v1/documents?userId=YOUR_USER_UUID"
+curl -i -H "Authorization: Bearer YOUR_ACCESS_TOKEN" "http://localhost:5000/api/v1/documents"
 ```
 
 The list returns HTTP 200 with a `documents` array ordered newest first. Each entry includes `documentId`, `filename`, `status`, `embeddingModel`, `createdAt`, and `updatedAt`. A user with no documents gets an empty array.
 
-All three routes return `400 invalid_user_id` for a missing, malformed, or repeated `userId`, or `404 user_not_found` for a UUID absent from the users table.
+All three routes return `401 session_expired` if the access token is missing, invalid, or expired.
 
 ## Upload a PDF
 
@@ -81,7 +99,7 @@ Create a private Supabase Storage bucket called `documents`. In `backend/.env`, 
 Apply the database migrations, then select an embedding provider using the settings below. Start the backend and send one PDF of up to 10 MiB as the multipart `file` field.
 
 ```sh
-curl -i -F "file=@sample.pdf" "http://localhost:5000/api/v1/documents?userId=YOUR_USER_UUID"
+curl -i -H "Authorization: Bearer YOUR_ACCESS_TOKEN" -F "file=@sample.pdf" "http://localhost:5000/api/v1/documents"
 ```
 
 A successful upload returns HTTP 201 with a `ready` status, document ID, filename, file size, chunk count, embedding model, and extracted text by page. Supabase Storage holds the original PDF and `public.documents` holds the owner and storage key. Page numbers start at 1, and blank pages keep their positions. A missing file returns 400, a non-PDF returns 415, and an oversized file returns 413. A corrupt or password-protected PDF or one with no selectable text returns 422 with a specific error code.
@@ -90,7 +108,7 @@ Image-only pages require OCR. The API reports invalid Storage settings, rejected
 
 ## Ask a PDF a question
 
-Send `POST http://localhost:5000/api/v1/chat?userId=YOUR_USER_UUID` with `Content-Type: application/json`. Use the same user UUID as the upload and replace the example body value with the returned `documentId`.
+Send `POST http://localhost:5000/api/v1/chat` with `Content-Type: application/json` and your bearer access token. Replace the example document ID with the value returned by upload.
 
 ```json
 {
@@ -203,8 +221,17 @@ The third migration enables pgvector and creates `public.document_chunks`. Each 
 
 The fourth migration records the embedding model on each document and allows 384- or 1,536-dimensional chunk vectors. It backfills the model for existing ready documents, which were indexed with OpenAI. It preserves the existing vectors.
 
-For upload testing, run `npm run db:seed` against the development database after migrating. It creates `citedesk-dev@example.test` with a random password hash and prints the UUID. Repeating the seed keeps the same user ID. Seeding is disabled when `NODE_ENV=production`.
+The fifth migration adds display names and the session and token tables. Existing users and document ownership are preserved. Sign up through the frontend to create a test account with a known password. The older `db:seed` command creates a development fixture with a random, undisclosed password.
+
+## Test signup and private document access
+
+1. Run the migrations and start both apps. Visit `/workspace` in a signed-out browser. Confirm it redirects to sign-in.
+2. Create account A, upload a small PDF, ask a question, and confirm the source opens. Refresh the page and confirm the PDF list reloads while the account stays signed in.
+3. Open the avatar menu, update the display name, and reload to check that it persists. Try a wrong password and a duplicate signup to check the error states.
+4. Let an access token age past 15 minutes, then refresh the document list. In DevTools, expect a 401 on the old token, one `/auth/refresh` request, and a successful retry. Repeat from two tabs to check refresh coordination.
+5. Create account B in a separate browser profile. Its list should be empty. In Postman, sign in as B and call chat with B's bearer token and A's document ID. Expect `404 document_not_found`. A document request with no bearer token should return 401, even with a `userId` in the URL.
+6. Log out in account A's browser. Confirm both tabs return to sign-in. A previously issued token from A's revoked session should return 401 when used again.
 
 ## Scope
 
-This milestone covers service startup, the PostgreSQL connection, the users, documents, and document chunks migrations, private PDF upload and indexing, cited answers from one owned document, and the Next.js starter. The health endpoint reports process availability. Frontend upload and chat integration, authentication, and end-to-end evaluation are later milestones.
+CiteDesk supports account signup, sign-in, sessions, profiles, private PDF upload and indexing, and cited chat over one owned PDF. Document replacement, deletion, and evaluation on long table-heavy PDFs are pending.

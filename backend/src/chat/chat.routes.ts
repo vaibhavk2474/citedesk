@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { resolveRequestUser } from "../middleware/request-user.middleware.js";
+import { requireUser } from "../middleware/request-user.middleware.js";
 import { handleChatRequest } from "./chat.controller.js";
 import { parseChatRequest, validateChatRequest } from "./chat.validation.js";
 
@@ -7,7 +7,7 @@ const router = Router();
 
 router.post(
   "/",
-  resolveRequestUser,
+  requireUser,
   parseChatRequest,
   validateChatRequest,
   handleChatRequest,

@@ -11,6 +11,7 @@ export const corsOptions: CorsOptions = {
 
     callback(null, true);
   },
-  methods: ["GET", "POST"],
-  allowedHeaders: ["Content-Type"],
+  methods: ["GET", "POST", "PATCH"],
+  allowedHeaders: ["Authorization", "Content-Type", "X-CiteDesk-Auth"],
+  credentials: true,
 };

@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { CiteDeskWordmark } from "@/components/ui/citedesk-wordmark";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { AccountMenu } from "@/features/auth/account-menu";
+import { SessionGate } from "@/features/auth/session-gate";
 
 export default function PrivateLayout({ children }: { children: ReactNode }) {
   return (
@@ -10,14 +12,11 @@ export default function PrivateLayout({ children }: { children: ReactNode }) {
           <CiteDeskWordmark />
           <div className="flex items-center gap-3">
             <ThemeToggle />
-            <span className="grid size-10 place-items-center rounded-full bg-brand/10 text-sm font-semibold text-brand">
-              <span aria-hidden="true">U</span>
-              <span className="sr-only">Profile placeholder</span>
-            </span>
+            <AccountMenu />
           </div>
         </div>
       </header>
-      <main className="min-h-0 flex-1">{children}</main>
+      <main className="min-h-0 flex-1"><SessionGate>{children}</SessionGate></main>
     </div>
   );
 }
