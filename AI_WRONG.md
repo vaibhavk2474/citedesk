@@ -62,3 +62,10 @@
 - Detection. The strict build reported declaration errors inside the dependencies and rejected lookup of the configured provider.
 - Fix. Keep the provider setting as a literal union and skip checking third-party declaration files while retaining strict checks for backend source.
 - Prevention. Run the repository build as soon as a new SDK is added, then verify its runtime path separately.
+
+## Tailwind directives in the layout styles
+
+- Mistake. I added Tailwind's `@theme` and `@apply` directives before configuring Biome to parse them.
+- Detection. The Next.js build accepted the stylesheet, but `npm run lint` flagged both directives.
+- Fix. Enable `css.parser.tailwindDirectives` in `frontend/biome.json`.
+- Prevention. Run both the build and the linter when adding framework-specific syntax.

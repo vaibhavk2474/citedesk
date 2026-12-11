@@ -30,7 +30,7 @@ npm run dev
 
 For a compiled build, run `npm run build` followed by `npm start` from `backend/`. The service defaults to port 5000. To change it locally, edit `PORT` in `backend/.env`.
 
-## Frontend starter
+## Run the frontend
 
 From the repository root, install and run the Next.js app.
 
@@ -40,7 +40,11 @@ npm ci
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) to see `Next App`. If port 3000 is unavailable, use `npm run dev -- --port 3100`. The starter uses the App Router, strict TypeScript, and Tailwind CSS. It runs independently of Express. Run `npm run lint` and `npm run build` from `frontend/` to verify it.
+Open [http://localhost:3000](http://localhost:3000) for sign-in. The frontend also has `/sign-up`, `/forgot-password`, `/reset-password`, and a workspace shell at `/workspace`. If port 3000 is unavailable, use `npm run dev -- --port 3100` and open the same routes on port 3100.
+
+The account forms validate input in the browser and show a preview notice on valid submission. Authentication and password-reset emails are pending. The workspace is open for preview. Use the header theme button to switch between light and dark mode. The frontend initially follows the system preference and remembers your choice in the browser.
+
+Run `npm run lint` and `npm run build` from `frontend/` to verify the frontend.
 
 ## Backend structure
 

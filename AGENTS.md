@@ -4,7 +4,10 @@ CiteDesk is a ViralLens take-home app for asking questions about private PDFs.
 
 ## Current state
 
-- `frontend/` is a standalone Next.js App Router starter with strict TypeScript, Tailwind CSS, and Biome linting. `frontend/src/app/page.tsx` renders the `Next App` placeholder. Start it with `npm run dev` from `frontend/`. PDF upload and chat integration are the next frontend steps.
+- `frontend/` uses the Next.js App Router, strict TypeScript, Tailwind CSS, and Biome linting. The root layout loads shared styles. `src/app/(public)/layout.tsx` frames account pages and `src/app/(private)/layout.tsx` provides the workspace header. The home route redirects to the sign-in shell. Open `/workspace` directly to review the workspace shell while authentication is pending.
+- The four account screens use `src/features/auth/account-form.tsx` for fields, client validation, and navigation links. Valid submissions show a preview notice until authentication and password-reset APIs are connected.
+- Light and dark modes share Tailwind color tokens in `src/app/globals.css`. Use the semantic utilities such as `bg-surface`, `text-ink`, and `border-line` in new UI. `ThemeToggle` changes the root theme and saves the browser preference. The private header places it before the avatar.
+- Next, add the documents sidebar and chat UI with sample data. Add delete and re-upload actions later when their backend flows are available.
 - `backend/src/app.ts` configures Express and registers routes. `GET /health` reports process availability.
 - `backend/src/config/env.ts` loads dotenv and validates the server configuration.
 - `backend/src/server.ts` is the entry point. It checks the shared PostgreSQL pool with `SELECT 1` before listening and closes HTTP before the pool on SIGINT or SIGTERM.
