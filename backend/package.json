@@ -1,36 +1,37 @@
 {
-  "name": "citedesk-backend",
-  "version": "0.1.0",
-  "private": true,
-  "type": "module",
-  "engines": {
-    "node": "^22.13.0"
-  },
-  "scripts": {
-    "dev": "tsx watch src/server.ts",
-    "build": "tsc -p tsconfig.json",
-    "start": "node dist/server.js",
-    "db:migrate": "tsx src/db/database.migrate.ts",
-    "db:seed": "tsx src/db/database.seed.ts"
-  },
-  "dependencies": {
-    "@huggingface/transformers": "^4.3.2",
-    "@supabase/supabase-js": "^2.120.0",
-    "bcryptjs": "^3.0.3",
-    "dotenv": "^17.4.2",
-    "express": "^5.3.0",
-    "multer": "^2.5.0",
-    "openai": "^7.71.0",
-    "pdfjs-dist": "^6.5.438",
-    "pg": "^8.23.1",
-    "tiktoken": "^1.0.22"
-  },
-  "devDependencies": {
-    "@types/express": "^5.0.6",
-    "@types/multer": "^2.3.0",
-    "@types/node": "^22.20.8",
-    "@types/pg": "^8.23.1",
-    "tsx": "^4.23.15",
-    "typescript": "~5.9.0"
-  }
+	"name": "citedesk-backend",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"engines": {
+		"node": "^22.13.0"
+	},
+	"scripts": {
+		"dev": "tsx watch src/server.ts",
+		"build": "tsc -p tsconfig.json",
+		"start": "node dist/server.js",
+		"db:migrate": "tsx src/db/database.migrate.ts",
+		"db:seed": "tsx src/db/database.seed.ts",
+		"dev:debug": "tsx watch --inspect src/server.ts"
+	},
+	"dependencies": {
+		"@huggingface/transformers": "^4.3.2",
+		"@supabase/supabase-js": "^2.120.0",
+		"bcryptjs": "^3.0.3",
+		"dotenv": "^17.4.2",
+		"express": "^5.3.0",
+		"multer": "^2.5.0",
+		"openai": "^7.71.0",
+		"pdfjs-dist": "^6.5.438",
+		"pg": "^8.23.1",
+		"tiktoken": "^1.0.22"
+	},
+	"devDependencies": {
+		"@types/express": "^5.0.6",
+		"@types/multer": "^2.3.0",
+		"@types/node": "^22.20.8",
+		"@types/pg": "^8.23.1",
+		"tsx": "^4.23.15",
+		"typescript": "~5.9.0"
+	}
 }

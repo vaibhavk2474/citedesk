@@ -7,6 +7,8 @@ type OwnedDocument = { id: string } & (
   | { status: "processing" | "failed"; embeddingModel: EmbeddingModel | null }
 );
 
+export type DocumentPassage = DocumentChunk & { chunkId: string; distance: number };
+
 export async function findOwnedDocument(
   documentId: string,
   ownerId: string,
@@ -18,6 +20,37 @@ export async function findOwnedDocument(
     [documentId, ownerId],
   );
   return rows[0];
+}
+
+export async function findDocumentPassages(
+  documentId: string,
+  ownerId: string,
+  embeddingModel: EmbeddingModel,
+  questionVector: readonly number[],
+): Promise<DocumentPassage[] | undefined> {
+  const { rows } = await pool.query<{ passages: DocumentPassage[] }>(
+    `SELECT ARRAY(
+       SELECT jsonb_build_object(
+         'chunkId', chunk.id,
+         'pageNumber', chunk.page_number,
+         'chunkIndex', chunk.chunk_index,
+         'content', chunk.content,
+         'distance', chunk.embedding OPERATOR(extensions.<=>) $4::extensions.vector
+       )
+       FROM public.document_chunks AS chunk
+       WHERE chunk.document_id = document.id
+         AND extensions.vector_dims(chunk.embedding) = extensions.vector_dims($4::extensions.vector)
+         AND extensions.vector_norm(chunk.embedding) > 0
+       ORDER BY chunk.embedding OPERATOR(extensions.<=>) $4::extensions.vector,
+         chunk.page_number, chunk.chunk_index
+       LIMIT 5
+     ) AS passages
+     FROM public.documents AS document
+     WHERE document.id = $1 AND document.user_id = $2
+       AND document.status = 'ready' AND document.embedding_model = $3`,
+    [documentId, ownerId, embeddingModel, JSON.stringify(questionVector)],
+  );
+  return rows[0]?.passages;
 }
 
 export async function createProcessingDocument(document: {

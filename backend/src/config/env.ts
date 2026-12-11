@@ -35,6 +35,11 @@ if (embeddingProvider !== "openai" && embeddingProvider !== "gemini" && embeddin
   throw new Error("EMBEDDING_PROVIDER must be openai, gemini, or transformers.");
 }
 
+const generationProvider = process.env.GENERATION_PROVIDER?.trim().toLowerCase() || "transformers";
+if (generationProvider !== "transformers" && generationProvider !== "gemini") {
+  throw new Error("GENERATION_PROVIDER must be transformers or gemini.");
+}
+
 export const env = {
   port,
   databaseUrl,
@@ -44,6 +49,7 @@ export const env = {
   documentBucket: process.env.SUPABASE_DOCUMENTS_BUCKET?.trim() || "documents",
   devDocumentOwnerId,
   embeddingProvider,
+  generationProvider,
   openAiApiKey: process.env.OPENAI_API_KEY?.trim(),
   geminiApiKey: process.env.GEMINI_API_KEY?.trim(),
   transformersCacheDir: process.env.TRANSFORMERS_CACHE_DIR?.trim(),

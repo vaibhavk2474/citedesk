@@ -36,7 +36,7 @@ For a compiled build, run `npm run build` followed by `npm start` from `backend/
 - `backend/src/server.ts` starts the server and handles shutdown. On SIGINT or SIGTERM, it stops accepting requests, lets active requests finish, then closes the PostgreSQL pool. Shutdown has a 10-second deadline.
 - `backend/src/config/env.ts` loads and validates environment variables.
 - `backend/src/db/database.pool.ts` exports one PostgreSQL pool per server process. Database code imports the same `pool` for queries.
-- `backend/src/chat/` validates chat requests, checks document ownership and indexing status, and embeds questions.
+- `backend/src/chat/` validates requests, embeds questions, and retrieves passages from the selected document. `backend/src/generation/` selects and verifies excerpts for the cited answer.
 
 ## Upload a PDF in development
 
@@ -52,7 +52,7 @@ A successful upload returns HTTP 201 with a `ready` status, document ID, filenam
 
 Image-only pages require OCR. The API reports invalid Storage settings, rejected credentials, missing buckets, and public buckets before creating a document. A failed storage upload marks the document `failed`. The upload route is disabled when `NODE_ENV=production` until authentication is implemented. Indexing runs in the upload request. If it fails after the PDF is stored, the API returns the document ID and keeps the original private. PostgreSQL rolls back any partial chunk writes.
 
-## Embed a chat question in development
+## Ask a PDF a question in development
 
 Send `POST http://localhost:5000/api/v1/chat` with `Content-Type: application/json`. Replace the example UUID with the `documentId` from a successful upload.
 
@@ -69,16 +69,33 @@ For an owned, ready document, the backend embeds the question using the embeddin
 
 | HTTP status | Result |
 | --- | --- |
-| 200 | The question was embedded. Returns `status: "embedded"`, `documentId`, and the document's stored `embeddingModel`. |
+| 200 | Returns `documentId` and the stored `embeddingModel`. The status is `answered` with an `answer`, its PDF `citations`, and up to five matching `passages`, or `insufficient_evidence` with a message and empty `citations` and `passages` arrays. |
 | 400 | Malformed JSON, invalid document UUID, or invalid question. |
 | 404 | The document is missing or belongs to another owner. Both cases return `document_not_found`. |
 | 409 | The owned document is still indexing (`document_processing`) or indexing failed (`document_failed`). |
 | 413 | The JSON body exceeds 16 KiB. |
 | 415 | The request is missing an application/json body. |
-| 500 | The database lookup failed. |
-| 503 | Chat is disabled (`chat_unavailable`), the question could not be embedded (`query_embedding_failed`), or OpenAI credits are exhausted (`embedding_credits_exhausted`). |
+| 500 | The document lookup or passage search failed. |
+| 503 | Chat is disabled (`chat_unavailable`), embedding failed (`query_embedding_failed` or `embedding_credits_exhausted`), or the answer provider is unavailable (`answer_generation_failed`). |
 
-The vector is transient and stays on the backend. Passage retrieval and answer generation are later steps.
+Each passage contains `chunkId`, `pageNumber` (starting at 1), `chunkIndex` (starting at 0 within a page), `content`, and `distance`. PostgreSQL uses exact cosine distance within the selected document, with smaller distances ranking first. Ties use page and chunk order.
+
+The route keeps passages with a cosine distance of 0.65 or less, equivalent to a cosine similarity of at least 0.35. An empty result or a result with only weaker matches produces `insufficient_evidence` before generation. The cutoff is a starting heuristic shared by all three embedding models.
+
+The answer provider selects up to three excerpts from the matching passages. Express verifies each quote against its source after normalizing whitespace and reads the citation's `pageNumber` and `chunkId` from the database result. The final answer presents those quotes with their page numbers. Empty selections, malformed output, and unsupported quotes produce `insufficient_evidence`. The model can still select a quote that misses a qualifier or answers a related question. Check cited pages for decisions that depend on the exact wording.
+
+### Answer provider
+
+Set `GENERATION_PROVIDER` in `backend/.env` and restart the backend. This setting is independent of `EMBEDDING_PROVIDER` and changing it does not require re-indexing.
+
+| Setting | Model | Setup |
+| --- | --- | --- |
+| `transformers` (default) | Qwen2.5-0.5B-Instruct via Transformers.js | Reuses the non-empty `TRANSFORMERS_API_KEY` placeholder and optional `TRANSFORMERS_CACHE_DIR`. Runs on the backend CPU. The first answer may take longer while the roughly 786 MB model downloads. |
+| `gemini` | Gemini 3.1 Flash-Lite | Reuses `GEMINI_API_KEY`. Sends the question and matching passages to Google's API. |
+
+Both providers treat PDF text as untrusted input. The prompt supplies it as data and the model has no tools. The backend builds the answer from verified excerpts and server-supplied page numbers.
+
+[Qwen ONNX model](https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct/blob/main/onnx/model_q4.onnx) · [Gemini 3.1 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.1-flash-lite)
 
 ## Text embeddings
 
@@ -138,4 +155,4 @@ For upload testing, run `npm run db:seed` against the development database after
 
 ## Scope
 
-This milestone covers service startup, the PostgreSQL connection, the users, documents, and document chunks migrations, private PDF upload and indexing, and chat request validation and question embedding for one owned document. The health endpoint reports process availability. Authentication, retrieval, answer generation, and the frontend are later milestones.
+This milestone covers service startup, the PostgreSQL connection, the users, documents, and document chunks migrations, private PDF upload and indexing, and cited answers from one owned document. The health endpoint reports process availability. End-to-end evaluation, authentication, and the frontend are later milestones.
