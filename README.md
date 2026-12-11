@@ -167,7 +167,7 @@ Each passage contains `chunkId`, `pageNumber` (starting at 1), `chunkIndex` (sta
 
 Passages must pass the chat service's cosine-distance cutoff. If none qualify, chat returns `insufficient_evidence` before generation. The cutoff is shared across embedding models.
 
-Gemini writes a short answer with verbatim evidence for each paragraph. Express verifies each quote against its source after normalizing whitespace and takes page numbers and chunk IDs from the database. The frontend shows the answer above one expandable list of deduplicated citations. Missing evidence, malformed output, and unverifiable quotes produce `insufficient_evidence`. The model can misinterpret a real quote or omit a qualifier, so check cited pages for decisions that depend on the exact wording.
+Gemini writes a structured answer with verbatim evidence for each paragraph. Express waits for that complete result, checks each quote against its retrieved passage after normalizing whitespace, and takes page numbers and chunk IDs from the database. It sends the answer and deduplicated citations together in one JSON response. This lets CiteDesk show `insufficient_evidence` when the result is malformed, has missing evidence, or contains a quote it cannot verify. A valid quote confirms that the text appears on the cited page. Gemini can still misinterpret that text or omit a qualifier, so check the cited pages for decisions that depend on the exact wording.
 
 ### Gemini models
 
@@ -221,4 +221,16 @@ The ninth migration records predecessor IDs, allows hidden replacement drafts an
 
 ## Scope
 
-CiteDesk supports account signup, sign-in, sessions, profiles, private PDF upload and indexing, cited chat over one owned PDF, PDF replacement, and permanent deletion. Evaluation on long table-heavy PDFs is pending.
+CiteDesk supports account signup, sign-in, sessions, profiles, private PDF upload and indexing, cited chat over one owned PDF, PDF replacement, and permanent deletion. Each question is answered independently. Conversations stay in memory during the workspace session and clear on refresh.
+
+Evaluation on long, table-heavy PDFs is still part of the take-home verification. It will show where the current PDF extraction and retrieval need improvement.
+
+## Future work
+
+- **Private PDF preview and citation navigation.** Open the original PDF from Document details and jump to the cited page when a user clicks a source. The preview endpoint should verify ownership and serve the file from private Storage.
+- **Better document coverage.** Add OCR for scanned PDFs and improve extraction that preserves table headers, rows, and columns. Support Word documents and spreadsheets after defining how to extract, preview, and cite their content.
+- **Stronger answer verification.** Check that each claim follows from its cited passage. The current quote check confirms that the words appear in the PDF, so a summary can still miss a qualifier or misinterpret a real quote.
+- **Saved conversations and follow-up questions.** Store chat history per user and document version. Define how replacement and deletion affect saved answers and citations before persisting them. Retrieval across multiple documents can follow once document scope and citation behavior are clear.
+- **Streaming progress and answers.** Start with server-reported phases such as **Searching the PDF** and **Checking citations**, then send the complete checked answer. To stream answer text later, buffer each complete paragraph and its evidence, run the same quote checks, and send only accepted paragraphs. Define how the UI handles partial answers if a later paragraph fails validation.
+- **Account recovery.** Connect forgot-password and reset-password screens with expiring, single-use reset links. Add email verification and cleanup for expired sessions.
+- **Resumable uploads and scaling.** Keep the current Express upload path for PDFs up to 10 MiB. For larger files, consider signed, resumable uploads directly to Storage and increase worker concurrency only after measuring memory usage and provider limits.
