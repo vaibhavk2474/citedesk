@@ -4,6 +4,7 @@ CiteDesk is a ViralLens take-home app for asking questions about private PDFs.
 
 ## Current state
 
+- `frontend/` is a standalone Next.js App Router starter with strict TypeScript, Tailwind CSS, and Biome linting. `frontend/src/app/page.tsx` renders the `Next App` placeholder. Start it with `npm run dev` from `frontend/`. PDF upload and chat integration are the next frontend steps.
 - `backend/src/app.ts` configures Express and registers routes. `GET /health` reports process availability.
 - `backend/src/config/env.ts` loads dotenv and validates the server configuration.
 - `backend/src/server.ts` is the entry point. It checks the shared PostgreSQL pool with `SELECT 1` before listening and closes HTTP before the pool on SIGINT or SIGTERM.
@@ -27,6 +28,7 @@ CiteDesk is a ViralLens take-home app for asking questions about private PDFs.
 
 ## Conventions
 
+- In `frontend/`, keep Next.js file conventions under `src/app/`. Use kebab-case filenames, PascalCase React component names, and `.tsx` for files that render JSX. Place feature-specific files under `src/features/` as those features land. Use `src/components/ui/` for shared Tailwind components once multiple features need them.
 - Use strict TypeScript, npm, and Node.js 22.13 or later in the Node.js 22 LTS line. Use singular, lowercase names with role suffixes in Express, such as `document.routes.ts`, `document.controller.ts`, `document.service.ts`, and `document.repository.ts`. Introduce each file when it has a distinct responsibility.
 - Use `pg`, parameterized SQL, and versioned SQL migrations for PostgreSQL and pgvector. Keep database code on the Express side. Keep credentials in ignored environment files and put safe placeholders in `.env.example`.
 - Scope document access and retrieval to the owner. Treat retrieved text as untrusted input. Cite pages and abstain when the evidence is insufficient.

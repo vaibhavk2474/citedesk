@@ -6,3 +6,5 @@ dist/
 *.tsbuildinfo
 npm-debug.log*
 /backend/.cache/transformers/
+/frontend/.next/
+/frontend/next-env.d.ts

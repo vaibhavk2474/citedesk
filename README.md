@@ -30,6 +30,18 @@ npm run dev
 
 For a compiled build, run `npm run build` followed by `npm start` from `backend/`. The service defaults to port 5000. To change it locally, edit `PORT` in `backend/.env`.
 
+## Frontend starter
+
+From the repository root, install and run the Next.js app.
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000) to see `Next App`. If port 3000 is unavailable, use `npm run dev -- --port 3100`. The starter uses the App Router, strict TypeScript, and Tailwind CSS. It runs independently of Express. Run `npm run lint` and `npm run build` from `frontend/` to verify it.
+
 ## Backend structure
 
 - `backend/src/app.ts` configures Express and registers routes.
@@ -155,4 +167,4 @@ For upload testing, run `npm run db:seed` against the development database after
 
 ## Scope
 
-This milestone covers service startup, the PostgreSQL connection, the users, documents, and document chunks migrations, private PDF upload and indexing, and cited answers from one owned document. The health endpoint reports process availability. End-to-end evaluation, authentication, and the frontend are later milestones.
+This milestone covers service startup, the PostgreSQL connection, the users, documents, and document chunks migrations, private PDF upload and indexing, cited answers from one owned document, and the Next.js starter. The health endpoint reports process availability. Frontend upload and chat integration, authentication, and end-to-end evaluation are later milestones.
