@@ -44,7 +44,9 @@ Open [http://localhost:3000](http://localhost:3000) for sign-in. The frontend al
 
 The account forms validate input in the browser and show a preview notice on valid submission. Authentication and password-reset emails are pending. The workspace is open for preview. Use the header theme button to switch between light and dark mode. The frontend initially follows the system preference and remembers your choice in the browser.
 
-The workspace starts with ten sample PDFs. The list scrolls independently of the upload controls. On mobile, open it with **Documents**. Select a ready file to show its name in the workspace. **Upload PDF** adds a sample entry at the top and selects it. The preview uses sample metadata held in memory, so refreshing resets the list. Real uploads and chat are pending.
+The workspace starts with ten sample PDFs. The list scrolls independently of the upload controls. On mobile, use **Documents** to switch between the file picker and chat. **Upload PDF** adds a sample entry at the top and selects it. The composer shows the selected PDF and supports Enter to send or Shift+Enter for a new line.
+
+The handbook and shipping rates have sample conversations. Ask about resignation notice or standard shipping to try a sample answer. Open **View citations** under an answer to see page numbers and quotes. Other questions can return `insufficient_evidence`. The preview uses the Express request and response fields with sample values. Documents and conversations reset on refresh. Real uploads and chat API calls are pending.
 
 Run `npm run lint` and `npm run build` from `frontend/` to verify the frontend.
 

@@ -32,7 +32,7 @@ export function DocumentSidebar({
   return (
     <aside
       aria-label="Documents"
-      className={`min-h-0 min-w-0 flex-col border-b border-line bg-surface md:flex md:w-80 md:shrink-0 md:border-r md:border-b-0 ${mobileOpen ? "flex" : "hidden"}`}
+      className={`min-h-0 min-w-0 flex-col border-b border-line bg-surface md:flex md:w-80 md:shrink-0 md:border-r md:border-b-0 ${mobileOpen ? "flex max-md:flex-1" : "hidden"}`}
       id="document-sidebar"
     >
       <div className="shrink-0 space-y-3 border-b border-line px-4 py-4 sm:px-5 md:py-5">
@@ -51,7 +51,7 @@ export function DocumentSidebar({
         <p className="text-xs leading-relaxed text-muted">Preview only. Upload adds a sample file.</p>
       </div>
 
-      <div className="max-h-[min(42dvh,24rem)] min-h-0 overflow-y-auto overscroll-contain [scrollbar-gutter:stable] md:max-h-none md:flex-1" ref={listRef}>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]" ref={listRef}>
         <ul className="space-y-1 px-3 py-3">
           {documents.map((document) => {
             const current = document.id === selectedId;

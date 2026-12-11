@@ -1,6 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { ChatPanel } from "@/features/chat/chat-panel";
+import { getSampleChatResponse, sampleConversations } from "@/features/chat/chat.samples";
+import type { ChatRequest } from "@/features/chat/chat.types";
 import { DocumentSidebar } from "@/features/documents/document-sidebar";
 import { sampleDocuments } from "@/features/documents/document.samples";
 import type { WorkspaceDocument } from "@/features/documents/document.types";
@@ -8,6 +11,7 @@ import type { WorkspaceDocument } from "@/features/documents/document.types";
 export function Workspace() {
   const [documents, setDocuments] = useState(sampleDocuments);
   const [selectedId, setSelectedId] = useState(sampleDocuments[0].id);
+  const [conversations, setConversations] = useState(sampleConversations);
   const [mobileOpen, setMobileOpen] = useState(false);
   const mobileToggle = useRef<HTMLButtonElement>(null);
   const nextSample = useRef(1);
@@ -23,12 +27,23 @@ export function Workspace() {
   function addSampleDocument() {
     const number = nextSample.current++;
     const newDocument: WorkspaceDocument = {
-      id: `sample-upload-${number}`,
+      id: `ff200000-0000-4000-8000-${String(number).padStart(12, "0")}`,
       filename: `Sample Upload ${number}.pdf`,
       status: "ready",
     };
     setDocuments((current) => [newDocument, ...current]);
     selectDocument(newDocument.id);
+  }
+
+  function askQuestion(request: ChatRequest) {
+    const response = getSampleChatResponse(request);
+    setConversations((current) => {
+      const previous = current[request.documentId] ?? [];
+      return {
+        ...current,
+        [request.documentId]: [...previous, { id: previous.length + 1, request, response }],
+      };
+    });
   }
 
   return (
@@ -55,14 +70,16 @@ export function Workspace() {
         selectedId={selectedId}
       />
 
-      <section aria-label="Selected document" className="min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-6 sm:px-8 sm:py-8">
-        <div className="min-w-0 space-y-2">
-          <p className="text-sm font-medium text-muted">Selected document</p>
-          <h1 aria-live="polite" className="text-xl font-semibold tracking-tight wrap-break-word sm:text-2xl">
-            {selectedDocument?.filename ?? "Select a document"}
-          </h1>
-        </div>
-      </section>
+      <div className={`min-h-0 min-w-0 flex-1 ${mobileOpen ? "hidden md:block" : ""}`}>
+        {selectedDocument && (
+          <ChatPanel
+            document={selectedDocument}
+            key={selectedDocument.id}
+            onAsk={askQuestion}
+            turns={conversations[selectedDocument.id] ?? []}
+          />
+        )}
+      </div>
     </div>
   );
 }
