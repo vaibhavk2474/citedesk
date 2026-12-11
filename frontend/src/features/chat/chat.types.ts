@@ -41,5 +41,8 @@ export type ChatResponse = ChatResponseMetadata & (
 export type ChatTurn = {
   id: number;
   request: ChatRequest;
-  response: ChatResponse;
-};
+} & (
+  | { state: "pending" }
+  | { state: "complete"; response: ChatResponse }
+  | { state: "failed"; error: string }
+);

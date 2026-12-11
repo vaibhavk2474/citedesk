@@ -1,6 +1,5 @@
 import { env } from "../config/env.js";
 
-export const transformersGenerationModel = "onnx-community/Qwen2.5-0.5B-Instruct";
 let modelPromise: ReturnType<typeof loadModel> | undefined;
 
 async function loadModel() {
@@ -8,7 +7,7 @@ async function loadModel() {
 
   const { pipeline, env: transformersEnv } = await import("@huggingface/transformers");
   if (env.transformersCacheDir) transformersEnv.cacheDir = env.transformersCacheDir;
-  return pipeline("text-generation", transformersGenerationModel, {
+  return pipeline("text-generation", env.transformersGenerationModel, {
     device: "cpu",
     dtype: "q4",
     session_options: {
@@ -33,7 +32,7 @@ export async function generateWithTransformers(instructions: string, input: stri
   const [result] = await generator(prompt, {
     add_special_tokens: false,
     do_sample: false,
-    max_new_tokens: 384,
+    max_new_tokens: env.transformersGenerationMode === "synthesis" ? 768 : 384,
     return_full_text: false,
   });
   return result.generated_text;

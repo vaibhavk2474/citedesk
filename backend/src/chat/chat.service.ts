@@ -8,7 +8,7 @@ export type DocumentQuestion = {
   question: string;
 };
 
-const maxEvidenceDistance = 0.9;
+const maxEvidenceDistance = 10;
 
 function documentNotFound(): AppError {
   return new AppError(404, "Document not found.", "document_not_found");

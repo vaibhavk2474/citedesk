@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ChatPanel } from "@/features/chat/chat-panel";
+import type { ChatTurn } from "@/features/chat/chat.types";
+import { useDocumentChat } from "@/features/chat/use-document-chat";
 import { DocumentDetailsDialog } from "@/features/documents/document-details-dialog";
 import { reconcileDocumentList } from "@/features/documents/document-list";
 import { DocumentSidebar } from "@/features/documents/document-sidebar";
@@ -11,9 +14,11 @@ import { useDocumentList } from "@/features/documents/use-document-list";
 import { ApiError } from "@/lib/api/api-client";
 
 type WorkspaceDialog = { type: "upload" } | { type: "details"; id: string };
+const emptyConversation: readonly ChatTurn[] = [];
 
 export function Workspace({ userId }: { userId?: string }) {
   const documentList = useDocumentList(userId);
+  const chat = useDocumentChat(userId);
   const [uploads, setUploads] = useState<WorkspaceDocument[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -26,6 +31,8 @@ export function Workspace({ userId }: { userId?: string }) {
   const selectedDocument = documents.find(({ id, status }) => id === selectedId && status === "ready")
     ?? documents.find(({ status }) => status === "ready");
   const activeId = selectedDocument?.id ?? null;
+  const documentId = selectedDocument?.documentId;
+  const turns = (documentId && chat.conversations[documentId]) || emptyConversation;
   const detailsDocument = dialog?.type === "details" ? documents.find(({ id }) => id === dialog.id) : undefined;
   const uploading = uploads.some(({ status }) => status === "processing");
 
@@ -116,12 +123,13 @@ export function Workspace({ userId }: { userId?: string }) {
       />
 
       <div className={`min-h-0 min-w-0 flex-1 ${mobileOpen ? "hidden md:block" : ""}`}>
-        {selectedDocument && (
-          <section className="px-5 py-6 sm:px-8 sm:py-8">
-            <h1 className="text-xl font-semibold wrap-anywhere">{selectedDocument.filename}</h1>
-            <p className="mt-2 text-sm text-muted">Chat for uploaded PDFs will be available when the chat API is connected.</p>
-          </section>
-        )}
+        <ChatPanel
+          document={selectedDocument}
+          key={documentId ?? "no-document"}
+          onAsk={chat.sendQuestion}
+          onRetry={chat.retryQuestion}
+          turns={turns}
+        />
       </div>
       <p className="sr-only" role="status">{uploadNotice}</p>
 

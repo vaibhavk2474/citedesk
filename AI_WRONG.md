@@ -75,3 +75,10 @@
 - Mistake. The initial frontend error parser treated a checked property on an unknown JSON object as a string after assigning the object to another variable.
 - Detection. The production TypeScript build rejected the argument passed to `ApiError`.
 - Fix. Narrow each field at the point where it is used and keep fallback messages for incomplete responses.
+
+## Synthesized answers with citations
+
+- Mistake. The first answer prompt let Gemini attach a real but irrelevant résumé quote to a statement that salary information was missing.
+- Detection. A live test with synthetic résumé text expected insufficient evidence and received a cited answer.
+- Fix. Define an explicit insufficient-evidence status, show a salary question as an example, and accept only answered responses with verified quotes. The live rerun abstained on both unrelated questions.
+- Prevention. Exercise answerable and unanswerable questions whenever the generation prompt changes. Exact quote matching alone cannot establish relevance.

@@ -20,6 +20,7 @@ export const handleError: ErrorRequestHandler = (error: unknown, request, respon
       method: request.method,
       status: failure.statusCode,
       code: failure.code ?? "internal_error",
+      context: failure.logContext,
     });
   }
 

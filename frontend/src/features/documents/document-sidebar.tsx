@@ -89,12 +89,12 @@ export function DocumentSidebar({
 
             return (
               <li
-                className={`flex min-w-0 items-center gap-1 rounded-xl border pr-1.5 ${current ? "border-brand/25 bg-brand/10" : "border-transparent"}`}
+                className={`flex min-w-0 items-center gap-1 rounded-xl border pr-1.5 transition-colors ${current ? "border-brand/25 bg-brand/10 hover:bg-brand/15" : "border-transparent hover:bg-workspace"}`}
                 key={document.id}
               >
                 <button
                   aria-current={current ? "true" : undefined}
-                  className={`min-w-0 flex-1 rounded-lg px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand disabled:cursor-not-allowed enabled:cursor-pointer ${current ? "" : "enabled:hover:bg-workspace"}`}
+                  className="min-w-0 flex-1 rounded-lg px-3 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand disabled:cursor-not-allowed enabled:cursor-pointer"
                   disabled={document.status !== "ready"}
                   onClick={() => onSelect(document.id)}
                   title={document.filename}
@@ -107,7 +107,7 @@ export function DocumentSidebar({
                 </button>
                 <button
                   aria-label={`Details for ${document.filename}`}
-                  className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg text-lg leading-none text-muted hover:bg-brand/10 hover:text-brand focus-visible:outline-2 focus-visible:outline-brand"
+                  className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg text-lg leading-none text-muted focus-visible:outline-2 focus-visible:outline-brand"
                   onClick={() => onShowDetails(document.id)}
                   title="Document details"
                   type="button"

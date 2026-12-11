@@ -48,7 +48,7 @@ The workspace loads the user’s document list from Express, including files upl
 
 Open `/workspace?userId=YOUR_USER_UUID` with the UUID of an existing user. The workspace sends that ID when listing and uploading PDFs. It calls Express at `http://localhost:5000` by default. Override `NEXT_PUBLIC_API_BASE_URL` in `frontend/.env.local` if Express uses a different address. Express allows local frontend origins on ports 3000 and 3100 in development. Set `FRONTEND_ORIGINS` in `backend/.env` to a comma-separated list of allowed browser origins for other setups. Restart both services after changing their configuration.
 
-Only ready files can be selected. Wiring the workspace to the chat endpoint is the next frontend step.
+Only ready files can be selected. The chat composer sends the question and selected document ID to Express. The workspace shows the complete answer and expandable citations, or an insufficient-evidence message. Failed questions can be retried in place. Switching files preserves each conversation for the current browser session. Refreshing the page reloads the document list and clears chat history.
 
 Run `npm run lint` and `npm run build` from `frontend/` to verify the frontend.
 
@@ -113,12 +113,13 @@ For an owned, ready document, the backend embeds the question using the embeddin
 | 415 | The request is missing an application/json body. |
 | 500 | The document lookup or passage search failed. |
 | 503 | Embedding failed (`query_embedding_failed` or `embedding_credits_exhausted`), or the answer provider is unavailable (`answer_generation_failed`). |
+| 504 | Gemini exceeded the configured local generation deadline (`answer_generation_timeout`). |
 
 Each passage contains `chunkId`, `pageNumber` (starting at 1), `chunkIndex` (starting at 0 within a page), `content`, and `distance`. PostgreSQL uses exact cosine distance within the selected document, with smaller distances ranking first. Ties use page and chunk order.
 
 The route currently keeps passages with a cosine distance of 0.9 or less. An empty result or a result with only weaker matches produces `insufficient_evidence` before generation. The cutoff is a starting heuristic shared by all three embedding models.
 
-The answer provider selects up to three excerpts from the matching passages. Express verifies each quote against its source after normalizing whitespace and reads the citation's `pageNumber` and `chunkId` from the database result. The final answer presents those quotes with their page numbers. Empty selections, malformed output, and unsupported quotes produce `insufficient_evidence`. The model can still select a quote that misses a qualifier or answers a related question. Check cited pages for decisions that depend on the exact wording.
+Gemini and local synthesis mode write a short answer in their own words and supply verbatim evidence for each paragraph. The default local mode selects verbatim excerpts and displays them as the answer. Both modes receive system instructions and a JSON user message containing the question and numbered passages. Express verifies each quote against its source after normalizing whitespace and reads the citation's `pageNumber` and `chunkId` from the database result. The frontend shows the answer above one expandable list of deduplicated citations. Empty answers, missing evidence for a paragraph, malformed output, and unverifiable quotes produce `insufficient_evidence`. Quote verification confirms that the evidence appears in the PDF. The model can still misinterpret a real quote or omit a qualifier, so check cited pages for decisions that depend on the exact wording.
 
 ### Answer provider
 
@@ -126,12 +127,27 @@ Set `GENERATION_PROVIDER` in `backend/.env` and restart the backend. This settin
 
 | Setting | Model | Setup |
 | --- | --- | --- |
-| `transformers` (default) | Qwen2.5-0.5B-Instruct via Transformers.js | Reuses the non-empty `TRANSFORMERS_API_KEY` placeholder and optional `TRANSFORMERS_CACHE_DIR`. Runs on the backend CPU. The first answer may take longer while the roughly 786 MB model downloads. |
-| `gemini` | Gemini 3.1 Flash-Lite | Reuses `GEMINI_API_KEY`. Sends the question and matching passages to Google's API. |
+| `transformers` (default) | Qwen2.5-0.5B-Instruct via Transformers.js | Reuses the non-empty `TRANSFORMERS_API_KEY` placeholder and optional `TRANSFORMERS_CACHE_DIR`. Runs on the backend CPU. The first answer may take longer while the roughly 786 MB model downloads. The local model can abstain on answerable questions when its output fails quote validation. |
+| `gemini` | Gemini 3.5 Flash-Lite (default) | Reuses `GEMINI_API_KEY`. Sends the question and matching passages to Google's API. |
 
-Both providers treat PDF text as untrusted input. The prompt supplies it as data and the model has no tools. The backend builds the answer from verified excerpts and server-supplied page numbers.
+To try local synthesis, set the following variables in `backend/.env` and restart Express.
 
-[Qwen ONNX model](https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct/blob/main/onnx/model_q4.onnx) · [Gemini 3.1 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.1-flash-lite)
+```ini
+GENERATION_PROVIDER=transformers
+TRANSFORMERS_API_KEY=local-development
+TRANSFORMERS_GENERATION_MODEL=onnx-community/Qwen2.5-1.5B-Instruct
+TRANSFORMERS_GENERATION_MODE=synthesis
+```
+
+Use a Transformers.js text-generation model that ships q4 ONNX weights. The first local answer loads the model and downloads missing files into the Transformers.js cache. Qwen2.5-1.5B-Instruct's q4 weights use about 1.8 GB of disk space. Local generation memory and response time also depend on the amount of retrieved text. To restore the previous local setup, clear the model and mode overrides so they default to Qwen2.5-0.5B-Instruct and `excerpts`. Existing document embeddings work with either local model and either answer mode. [Qwen 1.5B ONNX files](https://huggingface.co/onnx-community/Qwen2.5-1.5B-Instruct/tree/main/onnx)
+
+Set `GEMINI_GENERATION_MODEL` in `backend/.env` to use a Gemini model that supports structured JSON output, then restart Express. Use the model ID, for example `gemini-3.5-flash-lite`. Successful answers include the selected `generationModel`. Existing document embeddings remain usable.
+
+The browser waits up to five minutes for the complete chat response. Express gives Gemini up to two minutes for answer generation by default. Override that limit with `GEMINI_GENERATION_TIMEOUT_MS` in `backend/.env` and restart Express. On generation failures, Express logs the provider, failure category, and upstream HTTP status when available. Prompts, PDF excerpts, and keys stay out of those logs.
+
+Both providers receive PDF text as untrusted data and have no tools. The answer stays plain text and the backend supplies page numbers.
+
+[Qwen ONNX model](https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct/blob/main/onnx/model_q4.onnx) · [Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite)
 
 ## Text embeddings
 
