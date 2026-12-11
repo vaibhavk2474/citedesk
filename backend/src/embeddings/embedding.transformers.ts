@@ -1,4 +1,4 @@
-import { env } from "../config/env.js";
+import { legacyAi } from "../config/legacy-ai.config.js";
 
 export const transformersEmbeddingModel = "Xenova/all-MiniLM-L6-v2";
 
@@ -7,10 +7,10 @@ const maxInputTokens = 256;
 let modelPromise: ReturnType<typeof loadModel> | undefined;
 
 async function loadModel() {
-  if (!env.transformersCustomApiKey) throw new Error("Set TRANSFORMERS_API_KEY in backend/.env to generate transformers embeddings.");
+  if (!legacyAi.transformersCustomApiKey) throw new Error("Set TRANSFORMERS_API_KEY in backend/.env to generate transformers embeddings.");
 
   const { pipeline, env: transformersEnv } = await import("@huggingface/transformers");
-  if (env.transformersCacheDir) transformersEnv.cacheDir = env.transformersCacheDir;
+  if (legacyAi.transformersCacheDir) transformersEnv.cacheDir = legacyAi.transformersCacheDir;
 
   return pipeline("feature-extraction", transformersEmbeddingModel, {
     revision: modelRevision,

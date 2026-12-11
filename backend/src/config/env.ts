@@ -25,27 +25,6 @@ if (supabaseUrl && URL.parse(supabaseUrl)?.protocol !== "https:") {
   throw new Error("SUPABASE_URL must be a valid HTTPS project URL.");
 }
 
-const embeddingProvider = process.env.EMBEDDING_PROVIDER?.trim().toLowerCase() || "openai";
-if (embeddingProvider !== "openai" && embeddingProvider !== "gemini" && embeddingProvider !== "transformers") {
-  throw new Error("EMBEDDING_PROVIDER must be openai, gemini, or transformers.");
-}
-
-const generationProvider = process.env.GENERATION_PROVIDER?.trim().toLowerCase() || "transformers";
-if (generationProvider !== "transformers" && generationProvider !== "gemini") {
-  throw new Error("GENERATION_PROVIDER must be transformers or gemini.");
-}
-
-const transformersGenerationModel = process.env.TRANSFORMERS_GENERATION_MODEL?.trim()
-  || "onnx-community/Qwen2.5-0.5B-Instruct";
-if (!/^[a-z\d][a-z\d._-]*\/[a-z\d][a-z\d._-]*$/i.test(transformersGenerationModel)) {
-  throw new Error("TRANSFORMERS_GENERATION_MODEL must be a Hugging Face model ID in owner/model format.");
-}
-
-const transformersGenerationMode = process.env.TRANSFORMERS_GENERATION_MODE?.trim() || "excerpts";
-if (transformersGenerationMode !== "excerpts" && transformersGenerationMode !== "synthesis") {
-  throw new Error("TRANSFORMERS_GENERATION_MODE must be excerpts or synthesis.");
-}
-
 const geminiGenerationModel = process.env.GEMINI_GENERATION_MODEL?.trim() || "gemini-3.5-flash-lite";
 if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(geminiGenerationModel)) {
   throw new Error("GEMINI_GENERATION_MODEL must be a model ID such as gemini-3.5-flash-lite.");
@@ -78,14 +57,7 @@ export const env = {
   supabaseUrl,
   supabaseSecretKey: process.env.SUPABASE_SECRET_KEY?.trim(),
   documentBucket: process.env.SUPABASE_DOCUMENTS_BUCKET?.trim() || "documents",
-  embeddingProvider,
-  generationProvider,
-  transformersGenerationModel,
-  transformersGenerationMode,
   geminiGenerationModel,
   geminiGenerationTimeoutMs,
-  openAiApiKey: process.env.OPENAI_API_KEY?.trim(),
   geminiApiKey: process.env.GEMINI_API_KEY?.trim(),
-  transformersCacheDir: process.env.TRANSFORMERS_CACHE_DIR?.trim(),
-  transformersCustomApiKey: process.env.TRANSFORMERS_API_KEY?.trim(),
 } as const;

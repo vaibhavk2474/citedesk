@@ -1,8 +1,8 @@
 import { env } from "../config/env.js";
 import { GeminiGenerationError } from "./generation.errors.js";
-import { answerLimits } from "./generation.prompt.js";
+import { citedAnswerSchema } from "./generation.schema.js";
 
-export async function generateWithGemini(instructions: string, input: string): Promise<string> {
+export async function generateWithGemini(instructions: string, input: string) {
   if (!env.geminiApiKey) throw new GeminiGenerationError("configuration");
 
   const signal = AbortSignal.timeout(env.geminiGenerationTimeoutMs);
@@ -19,7 +19,7 @@ async function requestGeminiAnswer(
   instructions: string,
   input: string,
   signal: AbortSignal,
-): Promise<string> {
+) {
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${env.geminiGenerationModel}:generateContent`,
     {
@@ -32,37 +32,7 @@ async function requestGeminiAnswer(
         generationConfig: {
           maxOutputTokens: 2048,
           responseMimeType: "application/json",
-          responseJsonSchema: {
-            type: "object",
-            required: ["status", "paragraphs"],
-            properties: {
-              status: { type: "string", enum: ["answered", "insufficient_evidence"] },
-              paragraphs: {
-                type: "array",
-                maxItems: answerLimits.paragraphs,
-                items: {
-                  type: "object",
-                  required: ["text", "excerpts"],
-                  properties: {
-                    text: { type: "string" },
-                    excerpts: {
-                      type: "array",
-                      minItems: 1,
-                      maxItems: answerLimits.excerptsPerParagraph,
-                      items: {
-                        type: "object",
-                        required: ["source", "quote"],
-                        properties: {
-                          source: { type: "integer", minimum: 1 },
-                          quote: { type: "string" },
-                        },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
+          responseJsonSchema: citedAnswerSchema,
         },
       }),
     },
@@ -70,9 +40,12 @@ async function requestGeminiAnswer(
   if (!response.ok) throw new GeminiGenerationError("http", response.status);
 
   const data = await response.json() as {
+    modelVersion?: string;
     candidates?: { finishReason?: string; content?: { parts?: { text?: string; thought?: boolean }[] } }[];
   };
   const candidate = data?.candidates?.[0];
-  if (!candidate || candidate.finishReason !== "STOP") return "";
-  return candidate.content?.parts?.filter((part) => !part.thought).map((part) => part.text ?? "").join("") ?? "";
+  const output = candidate?.finishReason === "STOP"
+    ? candidate.content?.parts?.filter((part) => !part.thought).map((part) => part.text ?? "").join("") ?? ""
+    : "";
+  return { output, model: data?.modelVersion || env.geminiGenerationModel };
 }

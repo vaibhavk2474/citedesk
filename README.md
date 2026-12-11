@@ -119,90 +119,39 @@ Send `POST http://localhost:5000/api/v1/chat` with `Content-Type: application/js
 
 The question must have 1–2,000 characters after trimming. JSON bodies are limited to 16 KiB. Express verifies that the selected document belongs to the requested owner.
 
-For an owned, ready document, the backend embeds the question using the embedding model recorded at upload time. Set the key for that model even if `EMBEDDING_PROVIDER` now selects a different model for new uploads. OpenAI or Gemini receives the question when the selected document uses its model. Transformers.js embeds the question on the server. MiniLM also caps the question at 256 model tokens, including special tokens.
+For an owned, ready document, the backend checks that its stored provider and model match the active Gemini embedding adapter before embedding the question.
 
 | HTTP status | Result |
 | --- | --- |
-| 200 | Returns `documentId` and the stored `embeddingModel`. The status is `answered` with an `answer`, its PDF `citations`, and up to five matching `passages`, or `insufficient_evidence` with a message and empty `citations` and `passages` arrays. |
+| 200 | Returns `documentId`, the stored `embeddingModel`, and `generationModel`. The generation field is `null` if no passages qualified for generation. The status is `answered` with an `answer`, PDF `citations`, and up to five matching `passages`, or `insufficient_evidence` with a message and empty arrays. |
 | 400 | Malformed JSON, invalid document UUID, or invalid question. |
 | 404 | The document is missing or belongs to another owner. Both cases return `document_not_found`. |
-| 409 | The owned document is still indexing (`document_processing`) or indexing failed (`document_failed`). |
+| 409 | The document is still indexing (`document_processing`), indexing failed (`document_failed`), or it uses an inactive embedding model (`document_reindex_required`). |
 | 413 | The JSON body exceeds 16 KiB. |
 | 415 | The request is missing an application/json body. |
 | 500 | The document lookup or passage search failed. |
-| 503 | Embedding failed (`query_embedding_failed` or `embedding_credits_exhausted`), or the answer provider is unavailable (`answer_generation_failed`). |
-| 504 | Gemini exceeded the configured local generation deadline (`answer_generation_timeout`). |
+| 503 | Question embedding failed (`query_embedding_failed`) or the answer provider is unavailable (`answer_generation_failed`). |
+| 504 | The generation provider exceeded its deadline (`answer_generation_timeout`). |
 
 Each passage contains `chunkId`, `pageNumber` (starting at 1), `chunkIndex` (starting at 0 within a page), `content`, and `distance`. PostgreSQL uses exact cosine distance within the selected document, with smaller distances ranking first. Ties use page and chunk order.
 
-The route currently keeps passages with a cosine distance of 0.9 or less. An empty result or a result with only weaker matches produces `insufficient_evidence` before generation. The cutoff is a starting heuristic shared by all three embedding models.
+Passages must pass the chat service's cosine-distance cutoff. If none qualify, chat returns `insufficient_evidence` before generation. The cutoff is shared across embedding models.
 
-Gemini and local synthesis mode write a short answer in their own words and supply verbatim evidence for each paragraph. The default local mode selects verbatim excerpts and displays them as the answer. Both modes receive system instructions and a JSON user message containing the question and numbered passages. Express verifies each quote against its source after normalizing whitespace and reads the citation's `pageNumber` and `chunkId` from the database result. The frontend shows the answer above one expandable list of deduplicated citations. Empty answers, missing evidence for a paragraph, malformed output, and unverifiable quotes produce `insufficient_evidence`. Quote verification confirms that the evidence appears in the PDF. The model can still misinterpret a real quote or omit a qualifier, so check cited pages for decisions that depend on the exact wording.
+Gemini writes a short answer with verbatim evidence for each paragraph. Express verifies each quote against its source after normalizing whitespace and takes page numbers and chunk IDs from the database. The frontend shows the answer above one expandable list of deduplicated citations. Missing evidence, malformed output, and unverifiable quotes produce `insufficient_evidence`. The model can misinterpret a real quote or omit a qualifier, so check cited pages for decisions that depend on the exact wording.
 
-### Answer provider
+### Gemini models
 
-Set `GENERATION_PROVIDER` in `backend/.env` and restart the backend. This setting is independent of `EMBEDDING_PROVIDER` and changing it does not require re-indexing.
+Set `GEMINI_API_KEY` in `backend/.env`. Gemini Embedding 2 indexes PDFs and embeds questions in 1,536 dimensions. Gemini 3.5 Flash-Lite generates answers by default. You can set `GEMINI_GENERATION_MODEL` to a Gemini model that supports structured JSON output, then restart Express. Changing the answer model keeps existing indexes usable.
 
-| Setting | Model | Setup |
-| --- | --- | --- |
-| `transformers` (default) | Qwen2.5-0.5B-Instruct via Transformers.js | Reuses the non-empty `TRANSFORMERS_API_KEY` placeholder and optional `TRANSFORMERS_CACHE_DIR`. Runs on the backend CPU. The first answer may take longer while the roughly 786 MB model downloads. The local model can abstain on answerable questions when its output fails quote validation. |
-| `gemini` | Gemini 3.5 Flash-Lite (default) | Reuses `GEMINI_API_KEY`. Sends the question and matching passages to Google's API. |
+Apply migration `006` if it is pending. It records the provider next to the embedding model without rewriting stored vectors. Existing Gemini Embedding 2 PDFs work with the current setup. To chat with a PDF indexed by an inactive model, upload it again to create a Gemini index. Legacy provider environment settings have no effect.
 
-To try local synthesis, set the following variables in `backend/.env` and restart Express.
-
-```ini
-GENERATION_PROVIDER=transformers
-TRANSFORMERS_API_KEY=local-development
-TRANSFORMERS_GENERATION_MODEL=onnx-community/Qwen2.5-1.5B-Instruct
-TRANSFORMERS_GENERATION_MODE=synthesis
-```
-
-Use a Transformers.js text-generation model that ships q4 ONNX weights. The first local answer loads the model and downloads missing files into the Transformers.js cache. Qwen2.5-1.5B-Instruct's q4 weights use about 1.8 GB of disk space. Local generation memory and response time also depend on the amount of retrieved text. To restore the previous local setup, clear the model and mode overrides so they default to Qwen2.5-0.5B-Instruct and `excerpts`. Existing document embeddings work with either local model and either answer mode. [Qwen 1.5B ONNX files](https://huggingface.co/onnx-community/Qwen2.5-1.5B-Instruct/tree/main/onnx)
-
-Set `GEMINI_GENERATION_MODEL` in `backend/.env` to use a Gemini model that supports structured JSON output, then restart Express. Use the model ID, for example `gemini-3.5-flash-lite`. Successful answers include the selected `generationModel`. Existing document embeddings remain usable.
-
-The browser waits up to five minutes for the complete chat response. Express gives Gemini up to two minutes for answer generation by default. Override that limit with `GEMINI_GENERATION_TIMEOUT_MS` in `backend/.env` and restart Express. On generation failures, Express logs the provider, failure category, and upstream HTTP status when available. Prompts, PDF excerpts, and keys stay out of those logs.
-
-Both providers receive PDF text as untrusted data and have no tools. The answer stays plain text and the backend supplies page numbers.
-
-[Qwen ONNX model](https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct/blob/main/onnx/model_q4.onnx) · [Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite)
-
-## Text embeddings
-
-CiteDesk supports three embedding providers. Set `EMBEDDING_PROVIDER` in `backend/.env` to select one provider for new uploads, then restart Express or recreate the Docker container. The default is OpenAI when the setting is blank or unset. Set the key for the provider you select.
-
-| Provider | Model and vector size | Setup | Trade-off |
-| --- | --- | --- | --- |
-| `openai` | `text-embedding-3-small`, 1,536 values | `OPENAI_API_KEY` | Batches run on hosted infrastructure and the model supports longer inputs. Requires API credits and sends extracted text to OpenAI. |
-| `gemini` | `gemini-embedding-2`, 1,536 values | `GEMINI_API_KEY` | Hosted free-tier option for sample PDFs. Google lists free-tier inputs as usable to improve its products, which matters for private reviewer documents. |
-| `transformers` | `Xenova/all-MiniLM-L6-v2`, 384 values | `TRANSFORMERS_API_KEY` (any non-empty text), optional `TRANSFORMERS_CACHE_DIR` | Runs in the Express process on CPU and keeps embedding inputs there. The pinned model downloads on first use and can be cached. |
-
-[OpenAI embedding model](https://developers.openai.com/api/docs/models/text-embedding-3-small) · [OpenAI API data controls](https://developers.openai.com/api/docs/guides/your-data) · [Gemini pricing and data use](https://ai.google.dev/gemini-api/docs/pricing/#gemini-embedding-2) · [MiniLM model card](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2)
-
-### Use Transformers.js without paid API access
-
-For CiteDesk's take-home demo, use Transformers.js to generate embeddings without an API subscription, prepaid credits, or a hosted free-tier quota. Express generates embeddings on its own host. Supabase still stores the original PDFs, chunk text, and vectors.
-
-```ini
-EMBEDDING_PROVIDER=transformers
-TRANSFORMERS_API_KEY=local-development
-```
-
-`TRANSFORMERS_API_KEY` is a local configuration placeholder. CiteDesk checks that it contains non-empty text. It does not authenticate a user or get sent to a provider. OpenAI and Gemini require real API keys from their respective services.
-
-The vector size is the number of values the model uses to represent one passage. More dimensions increase storage and can increase comparison cost. Retrieval quality depends on how well the model finds the relevant passage.
+The browser waits up to five minutes for a chat response. The Gemini generation deadline defaults to two minutes and can be configured with `GEMINI_GENERATION_TIMEOUT_MS`. Gemini receives the question and retrieved passages as untrusted data. CiteDesk verifies quotes and supplies page numbers. [Gemini models](https://aistudio.google.com/docs/models) · [Gemini pricing and data use](https://ai.google.dev/gemini-api/docs/pricing/#gemini-embedding-2)
 
 ### PDF and retrieval decisions
 
-PDF.js extracts selectable text before any provider is called. Every chunk stays on one PDF page so an answer can cite the original page. The hosted models use windows of up to 600 source tokens with about 80 tokens of overlap. MiniLM uses smaller windows and checks them with its own tokenizer, since the model truncates inputs beyond 256 tokens by default. These choices keep headings and nearby text together while limiting input size.
+PDF.js extracts selectable text before Gemini is called. Chunks stay within one PDF page and use windows of up to 600 tokens with about 80 tokens of overlap. This keeps headings close to related text and makes page citations possible. Scanned PDFs need OCR. Table accuracy depends on how well extraction preserves row and column relationships. Verify the expected passage and page on both an ordinary policy PDF and a table-heavy PDF.
 
-Changing the embedding model affects how passages rank. Scans need OCR, and table accuracy depends on retaining the relationship between rows and columns during extraction. Evaluate provider choices on a policy PDF and a table-heavy PDF by checking whether the expected passage is retrieved and the page number can be verified. OpenAI is an option when API credits are available and hosted inference or longer input windows matter.
-
-### Switching providers
-
-Apply migration `004` before uploading with this version. The chosen provider applies to new uploads. CiteDesk records the model on each ready document and preserves older OpenAI embeddings. For chat retrieval, embed each question with the model recorded on the selected document. Even models with the same vector size produce embeddings that shouldn't be compared across models. Existing files that need to switch models require re-indexing, which the upload endpoint does not do automatically. When serving existing documents indexed with a hosted provider, keep that provider's credential available.
-
-If OpenAI returns `embedding_credits_exhausted`, switch to the local provider or check the credit balance for the API organization that issued the key.
+Provider bindings live in `backend/src/providers/ai.providers.ts`. To enable another provider, add its adapter and update the binding there. Keep the indexing workflow, retrieval, answer parsing, and citation checks shared. A different embedding model also needs compatible database constraints and a new index for existing PDFs.
 
 ## PostgreSQL connection
 
@@ -222,6 +171,8 @@ The third migration enables pgvector and creates `public.document_chunks`. Each 
 The fourth migration records the embedding model on each document and allows 384- or 1,536-dimensional chunk vectors. It backfills the model for existing ready documents, which were indexed with OpenAI. It preserves the existing vectors.
 
 The fifth migration adds display names and the session and token tables. Existing users and document ownership are preserved. Sign up through the frontend to create a test account with a known password. The older `db:seed` command creates a development fixture with a random, undisclosed password.
+
+The sixth migration records the embedding provider alongside the model and backfills the provider on existing documents. It preserves all stored vectors.
 
 ## Test signup and private document access
 

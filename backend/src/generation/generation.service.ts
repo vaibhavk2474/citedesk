@@ -1,14 +1,6 @@
-import { env } from "../config/env.js";
 import type { DocumentPassage } from "../documents/document.repository.js";
-import { generateWithGemini } from "./generation.gemini.js";
-import {
-  answerInstructions,
-  answerLimits,
-  buildAnswerInput,
-  localAnswerInstructions,
-  localExcerptLimit,
-} from "./generation.prompt.js";
-import { generateWithTransformers } from "./generation.transformers.js";
+import { generateAnswer } from "../providers/ai.providers.js";
+import { answerInstructions, answerLimits, buildAnswerInput } from "./generation.prompt.js";
 
 type Citation = { chunkId: string; pageNumber: number; quote: string };
 
@@ -18,13 +10,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export async function generateCitedAnswer(question: string, passages: readonly DocumentPassage[]) {
   const { input, sources } = buildAnswerInput(question, passages);
-  const useGemini = env.generationProvider === "gemini";
-  const synthesize = useGemini || env.transformersGenerationMode === "synthesis";
-  const generationModel = useGemini ? env.geminiGenerationModel : env.transformersGenerationModel;
-  const output = useGemini
-    ? await generateWithGemini(answerInstructions, input)
-    : await generateWithTransformers(synthesize ? answerInstructions : localAnswerInstructions, input);
+  const { output, model: generationModel } = await generateAnswer(answerInstructions, input);
+  return { generationModel, answer: verifyAnswer(output, passages, sources) };
+}
 
+function verifyAnswer(
+  output: string,
+  passages: readonly DocumentPassage[],
+  sources: ReturnType<typeof buildAnswerInput>["sources"],
+) {
   let parsed: unknown;
   try {
     parsed = JSON.parse(output);
@@ -33,8 +27,8 @@ export async function generateCitedAnswer(question: string, passages: readonly D
   }
   if (!isRecord(parsed)) return null;
 
-  const verifyExcerpts = (excerpts: unknown, limit: number): Citation[] | null => {
-    if (!Array.isArray(excerpts) || excerpts.length === 0 || excerpts.length > limit) return null;
+  const verifyExcerpts = (excerpts: unknown): Citation[] | null => {
+    if (!Array.isArray(excerpts) || excerpts.length === 0 || excerpts.length > answerLimits.excerptsPerParagraph) return null;
 
     const citations: Citation[] = [];
     for (const excerpt of excerpts as unknown[]) {
@@ -51,17 +45,6 @@ export async function generateCitedAnswer(question: string, passages: readonly D
     return citations;
   };
 
-  if (!synthesize) {
-    const verified = verifyExcerpts(parsed.excerpts, localExcerptLimit);
-    if (!verified) return null;
-    const citations = deduplicateCitations(verified);
-    return {
-      answer: citations.map(({ quote, pageNumber }) => `“${quote}” (p. ${pageNumber})`).join("\n\n"),
-      citations,
-      generationModel,
-    };
-  }
-
   if (parsed.status !== "answered" || !Array.isArray(parsed.paragraphs)
     || parsed.paragraphs.length === 0 || parsed.paragraphs.length > answerLimits.paragraphs) {
     return null;
@@ -73,7 +56,7 @@ export async function generateCitedAnswer(question: string, passages: readonly D
     if (!isRecord(paragraph) || typeof paragraph.text !== "string") return null;
     const text = paragraph.text.trim();
     if (!text || text.length > answerLimits.paragraphLength) return null;
-    const verified = verifyExcerpts(paragraph.excerpts, answerLimits.excerptsPerParagraph);
+    const verified = verifyExcerpts(paragraph.excerpts);
     if (!verified) return null;
     paragraphs.push(text);
     citations.push(...verified);
@@ -82,7 +65,6 @@ export async function generateCitedAnswer(question: string, passages: readonly D
   return {
     answer: paragraphs.join("\n\n"),
     citations: deduplicateCitations(citations),
-    generationModel,
   };
 }
 

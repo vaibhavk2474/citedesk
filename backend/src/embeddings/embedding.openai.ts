@@ -1,10 +1,10 @@
 import OpenAI from "openai";
-import { env } from "../config/env.js";
+import { legacyAi } from "../config/legacy-ai.config.js";
 
 export const openAiEmbeddingModel = "text-embedding-3-small";
 
-const client = env.openAiApiKey
-  ? new OpenAI({ apiKey: env.openAiApiKey, timeout: 30_000, maxRetries: 2 })
+const client = legacyAi.openAiApiKey
+  ? new OpenAI({ apiKey: legacyAi.openAiApiKey, timeout: 30_000, maxRetries: 2 })
   : undefined;
 
 export class EmbeddingCreditsError extends Error {

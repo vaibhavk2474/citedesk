@@ -1,5 +1,5 @@
 import { env } from "../config/env.js";
-export type EmbeddingPurpose = "document" | "query";
+import type { EmbeddingPurpose } from "./embedding.types.js";
 
 export const geminiEmbeddingModel = "gemini-embedding-2";
 

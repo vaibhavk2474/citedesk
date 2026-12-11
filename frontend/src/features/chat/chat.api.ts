@@ -41,9 +41,17 @@ function parseChatResponse(data: unknown, documentId: string): ChatResponse | un
   const metadata = { documentId: data.documentId, embeddingModel: data.embeddingModel };
   if (data.status === "insufficient_evidence"
     && typeof data.message === "string"
+    && (data.generationModel == null || typeof data.generationModel === "string")
     && data.passages.length === 0
     && data.citations.length === 0) {
-    return { ...metadata, status: data.status, message: data.message, passages: [], citations: [] };
+    return {
+      ...metadata,
+      status: data.status,
+      generationModel: data.generationModel ?? null,
+      message: data.message,
+      passages: [],
+      citations: [],
+    };
   }
 
   if (data.status === "answered"

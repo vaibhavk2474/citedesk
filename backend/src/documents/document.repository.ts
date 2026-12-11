@@ -1,10 +1,10 @@
 import { pool } from "../db/database.pool.js";
-import type { EmbeddingModel } from "../embeddings/embedding.service.js";
+import type { EmbeddingSelection } from "../embeddings/embedding.types.js";
 import type { DocumentChunk } from "./document.chunker.js";
 
 type OwnedDocument = { id: string } & (
-  | { status: "ready"; embeddingModel: EmbeddingModel }
-  | { status: "processing" | "failed"; embeddingModel: EmbeddingModel | null }
+  | { status: "ready"; embeddingModel: string; embeddingProvider: string }
+  | { status: "processing" | "failed"; embeddingModel: string | null; embeddingProvider: string | null }
 );
 
 export type DocumentPassage = DocumentChunk & { chunkId: string; distance: number };
@@ -13,7 +13,7 @@ type DocumentListEntry = {
   documentId: string;
   filename: string;
   status: OwnedDocument["status"];
-  embeddingModel: EmbeddingModel | null;
+  embeddingModel: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -35,7 +35,7 @@ export async function findOwnedDocument(
   userId: string,
 ): Promise<OwnedDocument | undefined> {
   const { rows } = await pool.query<OwnedDocument>(
-    `SELECT id, status, embedding_model AS "embeddingModel"
+    `SELECT id, status, embedding_model AS "embeddingModel", embedding_provider AS "embeddingProvider"
      FROM public.documents
      WHERE id = $1 AND user_id = $2`,
     [documentId, userId],
@@ -46,7 +46,7 @@ export async function findOwnedDocument(
 export async function findDocumentPassages(
   documentId: string,
   userId: string,
-  embeddingModel: EmbeddingModel,
+  embedding: EmbeddingSelection,
   questionVector: readonly number[],
 ): Promise<DocumentPassage[] | undefined> {
   const { rows } = await pool.query<{ passages: DocumentPassage[] }>(
@@ -68,8 +68,8 @@ export async function findDocumentPassages(
      ) AS passages
      FROM public.documents AS document
      WHERE document.id = $1 AND document.user_id = $2
-       AND document.status = 'ready' AND document.embedding_model = $3`,
-    [documentId, userId, embeddingModel, JSON.stringify(questionVector)],
+       AND document.status = 'ready' AND document.embedding_model = $3 AND document.embedding_provider = $5`,
+    [documentId, userId, embedding.model, JSON.stringify(questionVector), embedding.provider],
   );
   return rows[0]?.passages;
 }
@@ -99,7 +99,7 @@ export async function markDocumentFailed(documentId: string, userId: string): Pr
 export async function saveIndexedDocument(
   documentId: string,
   userId: string,
-  embeddingModel: EmbeddingModel,
+  embedding: EmbeddingSelection,
   chunks: readonly (DocumentChunk & { embedding: number[] })[],
 ): Promise<void> {
   const client = await pool.connect();
@@ -135,9 +135,9 @@ export async function saveIndexedDocument(
 
     await client.query(
       `UPDATE public.documents
-       SET status = 'ready', embedding_model = $3, updated_at = now()
+       SET status = 'ready', embedding_model = $3, embedding_provider = $4, updated_at = now()
        WHERE id = $1 AND user_id = $2 AND status = 'processing'`,
-      [documentId, userId, embeddingModel],
+      [documentId, userId, embedding.model, embedding.provider],
     );
     await client.query("COMMIT");
   } catch (error) {

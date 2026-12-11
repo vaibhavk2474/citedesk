@@ -27,16 +27,14 @@ export class DocumentStorageError extends Error {
 export class DocumentIndexingError extends Error {
   constructor(
     public readonly documentId: string,
-    public readonly code: "embedding_credits_exhausted" | "embedding_failed" | "indexing_failed",
+    public readonly code: "embedding_failed" | "indexing_failed",
+    options?: ErrorOptions,
   ) {
-    super(code === "embedding_credits_exhausted"
-      ? "The PDF was saved, but OpenAI API credits are exhausted. Add API credits before indexing."
-      : "The PDF was saved, but its text could not be indexed.");
+    super("The PDF was saved, but its text could not be indexed.", options);
   }
 }
 
 const indexingErrorStatus = {
-  embedding_credits_exhausted: 503,
   embedding_failed: 502,
   indexing_failed: 500,
 };

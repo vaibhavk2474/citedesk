@@ -1,4 +1,3 @@
-import { env } from "../config/env.js";
 import { AppError } from "../errors/app.error.js";
 
 export class GeminiGenerationError extends Error {
@@ -13,16 +12,16 @@ export class GeminiGenerationError extends Error {
 }
 
 export function answerGenerationError(cause: unknown): AppError {
-  const geminiError = cause instanceof GeminiGenerationError ? cause : undefined;
+  const providerError = cause instanceof GeminiGenerationError ? cause : undefined;
   const options = {
     cause,
     logContext: {
-      provider: env.generationProvider,
-      reason: geminiError?.reason ?? "runtime",
-      upstreamStatus: geminiError?.upstreamStatus,
+      provider: providerError && "gemini",
+      reason: providerError?.reason ?? "runtime",
+      upstreamStatus: providerError?.upstreamStatus,
     },
   };
-  if (geminiError?.reason === "timeout") {
+  if (providerError?.reason === "timeout") {
     return new AppError(504, "The answer took too long to generate. Try again.", "answer_generation_timeout", options);
   }
   return new AppError(503, "The answer could not be generated.", "answer_generation_failed", options);

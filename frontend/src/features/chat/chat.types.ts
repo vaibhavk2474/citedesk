@@ -32,6 +32,7 @@ export type ChatResponse = ChatResponseMetadata & (
   }
   | {
     status: "insufficient_evidence";
+    generationModel: string | null;
     message: string;
     passages: [];
     citations: [];

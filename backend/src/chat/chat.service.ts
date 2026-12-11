@@ -1,6 +1,8 @@
 import { findDocumentPassages, findOwnedDocument } from "../documents/document.repository.js";
-import { embedTexts, EmbeddingCreditsError, type EmbeddingModel } from "../embeddings/embedding.service.js";
+import { embedTexts, UnsupportedEmbeddingError } from "../embeddings/embedding.service.js";
+import type { EmbeddingSelection } from "../embeddings/embedding.types.js";
 import { AppError } from "../errors/app.error.js";
+import { answerGenerationError } from "../generation/generation.errors.js";
 import { generateCitedAnswer } from "../generation/generation.service.js";
 
 export type DocumentQuestion = {
@@ -18,11 +20,11 @@ function passageRetrievalError(cause: unknown): AppError {
   return new AppError(500, "The document passages could not be retrieved.", "passage_retrieval_failed", { cause });
 }
 
-async function embedQuestion(question: string, model: EmbeddingModel): Promise<number[]> {
+async function embedQuestion(question: string, embedding: EmbeddingSelection): Promise<number[]> {
   const embeddingFailure = "The question could not be embedded using this document's model.";
-  const [vector] = await embedTexts([question], { model, purpose: "query" }).catch((cause: unknown) => {
-    if (cause instanceof EmbeddingCreditsError) {
-      throw new AppError(503, "Add OpenAI API credits to embed questions for this document.", "embedding_credits_exhausted", { cause });
+  const [vector] = await embedTexts([question], embedding, "query").catch((cause: unknown) => {
+    if (cause instanceof UnsupportedEmbeddingError) {
+      throw new AppError(409, "Upload this PDF again to index it with the current embedding model.", "document_reindex_required", { cause });
     }
     throw new AppError(503, embeddingFailure, "query_embedding_failed", { cause });
   });
@@ -45,11 +47,12 @@ export async function answerDocumentQuestion(userId: string, { documentId, quest
     throw new AppError(409, "The document could not be indexed.", "document_failed");
   }
 
-  const questionVector = await embedQuestion(question, document.embeddingModel);
+  const embedding = { model: document.embeddingModel, provider: document.embeddingProvider };
+  const questionVector = await embedQuestion(question, embedding);
   const passages = await findDocumentPassages(
     document.id,
     userId,
-    document.embeddingModel,
+    embedding,
     questionVector,
   ).catch((cause: unknown) => {
     throw passageRetrievalError(cause);
@@ -57,14 +60,18 @@ export async function answerDocumentQuestion(userId: string, { documentId, quest
   if (!passages) throw documentNotFound();
 
   const relevantPassages = passages.filter((passage) => passage.distance <= maxEvidenceDistance);
-  const result = { documentId: document.id, embeddingModel: document.embeddingModel };
-  const citedAnswer = relevantPassages.length > 0
+  const generation = relevantPassages.length > 0
     ? await generateCitedAnswer(question, relevantPassages).catch((cause: unknown) => {
-      throw new AppError(503, "The answer could not be generated.", "answer_generation_failed", { cause });
+      throw answerGenerationError(cause);
     })
     : null;
+  const result = {
+    documentId: document.id,
+    embeddingModel: embedding.model,
+    generationModel: generation?.generationModel ?? null,
+  };
 
-  if (!citedAnswer) {
+  if (!generation?.answer) {
     return {
       ...result,
       status: "insufficient_evidence",
@@ -77,9 +84,10 @@ export async function answerDocumentQuestion(userId: string, { documentId, quest
   const currentDocument = await findOwnedDocument(document.id, userId).catch((cause: unknown) => {
     throw passageRetrievalError(cause);
   });
-  if (currentDocument?.status !== "ready" || currentDocument.embeddingModel !== document.embeddingModel) {
+  if (currentDocument?.status !== "ready" || currentDocument.embeddingModel !== embedding.model
+    || currentDocument.embeddingProvider !== embedding.provider) {
     throw documentNotFound();
   }
 
-  return { ...result, ...citedAnswer, status: "answered", passages: relevantPassages };
+  return { ...result, ...generation.answer, status: "answered", passages: relevantPassages };
 }

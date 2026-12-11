@@ -1,4 +1,4 @@
-import { getConfiguredEmbedding, getMissingEmbeddingKey } from "../embeddings/embedding.service.js";
+import { getMissingEmbeddingKey } from "../embeddings/embedding.service.js";
 import { AppError } from "../errors/app.error.js";
 import type { UserRequestHandler } from "../middleware/request-user.middleware.js";
 import { toDocumentUploadError } from "./document.errors.js";
@@ -15,7 +15,7 @@ export const listDocuments: UserRequestHandler = async (_request, response) => {
 
 export const uploadDocument: PdfUploadHandler = async (_request, response) => {
   const { userId, pdfFile } = response.locals;
-  const missingKey = getMissingEmbeddingKey(getConfiguredEmbedding());
+  const missingKey = getMissingEmbeddingKey();
   if (missingKey) {
     throw new AppError(503, `Set ${missingKey} in backend/.env to index documents.`, "embedding_unavailable");
   }
