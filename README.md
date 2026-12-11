@@ -44,37 +44,53 @@ Open [http://localhost:3000](http://localhost:3000) for sign-in. The frontend al
 
 The account forms validate input in the browser and show a preview notice on valid submission. Authentication and password-reset emails are pending. The workspace is open for preview. Use the header theme button to switch between light and dark mode. The frontend initially follows the system preference and remembers your choice in the browser.
 
-The workspace starts with ten sample PDFs. The list scrolls independently of the upload controls. On mobile, use **Documents** to switch between the file picker and chat. **Upload PDF** adds a sample entry at the top and selects it. The composer shows the selected PDF and supports Enter to send or Shift+Enter for a new line.
+The workspace loads the user’s document list from Express, including files uploaded in earlier sessions. On mobile, use **Documents** to open the list. **Upload PDF** opens a dialog for one PDF of up to 10 MiB. The dialog closes after submission, and the sidebar tracks uploading and indexing. Open **Document details** from a row’s `⋯` button to see its status and available metadata. Upload-specific size, page count, and error details are available for the current session. Use **Refresh** to check the list again.
 
-The handbook and shipping rates have sample conversations. Ask about resignation notice or standard shipping to try a sample answer. Open **View citations** under an answer to see page numbers and quotes. Other questions can return `insufficient_evidence`. The preview uses the Express request and response fields with sample values. Documents and conversations reset on refresh. Real uploads and chat API calls are pending.
+Open `/workspace?userId=YOUR_USER_UUID` with the UUID of an existing user. The workspace sends that ID when listing and uploading PDFs. It calls Express at `http://localhost:5000` by default. Override `NEXT_PUBLIC_API_BASE_URL` in `frontend/.env.local` if Express uses a different address. Express allows local frontend origins on ports 3000 and 3100 in development. Set `FRONTEND_ORIGINS` in `backend/.env` to a comma-separated list of allowed browser origins for other setups. Restart both services after changing their configuration.
+
+Only ready files can be selected. Wiring the workspace to the chat endpoint is the next frontend step.
 
 Run `npm run lint` and `npm run build` from `frontend/` to verify the frontend.
 
 ## Backend structure
 
 - `backend/src/app.ts` configures Express and registers routes.
+- Route files attach validators, middleware, and controllers. Controllers send successful responses. Provider calls and question answering live in services, and repositories own database queries.
+- `backend/src/errors/app.error.ts` defines the public API error shape. The final middleware in `app.ts` sends error responses, including a JSON `404 route_not_found` for unmatched routes.
 - `backend/src/server.ts` starts the server and handles shutdown. On SIGINT or SIGTERM, it stops accepting requests, lets active requests finish, then closes the PostgreSQL pool. Shutdown has a 10-second deadline.
 - `backend/src/config/env.ts` loads and validates environment variables.
 - `backend/src/db/database.pool.ts` exports one PostgreSQL pool per server process. Database code imports the same `pool` for queries.
 - `backend/src/chat/` validates requests, embeds questions, and retrieves passages from the selected document. `backend/src/generation/` selects and verifies excerpts for the cited answer.
 
-## Upload a PDF in development
+## List documents
 
-Create a private Supabase Storage bucket called `documents`. In `backend/.env`, set `SUPABASE_URL` to the project root URL (`https://<project-ref>.supabase.co`) and paste the full `sb_secret_` API key from Supabase Project Settings > API Keys into `SUPABASE_SECRET_KEY`. The S3 endpoint and credentials use a separate API. If the bucket has a different name, set `SUPABASE_DOCUMENTS_BUCKET`. Set `DEV_DOCUMENT_OWNER_ID` to the UUID printed by `npm run db:seed`. Keep the secret key on the server.
+Copy an existing user UUID from `public.users` or use the UUID printed by `npm run db:seed`. Pass it as `userId` on listing, upload, and chat requests. These routes accept the supplied UUID in every environment. Caller authentication is pending, so anyone who can reach the API and knows a user’s UUID can access that user’s documents.
+
+```sh
+curl -i "http://localhost:5000/api/v1/documents?userId=YOUR_USER_UUID"
+```
+
+The list returns HTTP 200 with a `documents` array ordered newest first. Each entry includes `documentId`, `filename`, `status`, `embeddingModel`, `createdAt`, and `updatedAt`. A user with no documents gets an empty array.
+
+All three routes return `400 invalid_user_id` for a missing, malformed, or repeated `userId`, or `404 user_not_found` for a UUID absent from the users table.
+
+## Upload a PDF
+
+Create a private Supabase Storage bucket called `documents`. In `backend/.env`, set `SUPABASE_URL` to the project root URL (`https://<project-ref>.supabase.co`) and paste the full `sb_secret_` API key from Supabase Project Settings > API Keys into `SUPABASE_SECRET_KEY`. The S3 endpoint and credentials use a separate API. If the bucket has a different name, set `SUPABASE_DOCUMENTS_BUCKET`. Keep the secret key on the server.
 
 Apply the database migrations, then select an embedding provider using the settings below. Start the backend and send one PDF of up to 10 MiB as the multipart `file` field.
 
 ```sh
-curl -i -F "file=@sample.pdf" http://localhost:5000/api/v1/documents
+curl -i -F "file=@sample.pdf" "http://localhost:5000/api/v1/documents?userId=YOUR_USER_UUID"
 ```
 
 A successful upload returns HTTP 201 with a `ready` status, document ID, filename, file size, chunk count, embedding model, and extracted text by page. Supabase Storage holds the original PDF and `public.documents` holds the owner and storage key. Page numbers start at 1, and blank pages keep their positions. A missing file returns 400, a non-PDF returns 415, and an oversized file returns 413. A corrupt or password-protected PDF or one with no selectable text returns 422 with a specific error code.
 
-Image-only pages require OCR. The API reports invalid Storage settings, rejected credentials, missing buckets, and public buckets before creating a document. A failed storage upload marks the document `failed`. The upload route is disabled when `NODE_ENV=production` until authentication is implemented. Indexing runs in the upload request. If it fails after the PDF is stored, the API returns the document ID and keeps the original private. PostgreSQL rolls back any partial chunk writes.
+Image-only pages require OCR. The API reports invalid Storage settings, rejected credentials, missing buckets, and public buckets before creating a document. A failed storage upload marks the document `failed`. Indexing runs in the upload request. If it fails after the PDF is stored, the API returns the document ID and keeps the original private. PostgreSQL rolls back any partial chunk writes.
 
-## Ask a PDF a question in development
+## Ask a PDF a question
 
-Send `POST http://localhost:5000/api/v1/chat` with `Content-Type: application/json`. Replace the example UUID with the `documentId` from a successful upload.
+Send `POST http://localhost:5000/api/v1/chat?userId=YOUR_USER_UUID` with `Content-Type: application/json`. Use the same user UUID as the upload and replace the example body value with the returned `documentId`.
 
 ```json
 {
@@ -83,7 +99,7 @@ Send `POST http://localhost:5000/api/v1/chat` with `Content-Type: application/js
 }
 ```
 
-The question must have 1–2,000 characters after trimming. JSON bodies are limited to 16 KiB. The backend uses `DEV_DOCUMENT_OWNER_ID` for the lookup. The request has no control over the owner.
+The question must have 1–2,000 characters after trimming. JSON bodies are limited to 16 KiB. Express verifies that the selected document belongs to the requested owner.
 
 For an owned, ready document, the backend embeds the question using the embedding model recorded at upload time. Set the key for that model even if `EMBEDDING_PROVIDER` now selects a different model for new uploads. OpenAI or Gemini receives the question when the selected document uses its model. Transformers.js embeds the question on the server. MiniLM also caps the question at 256 model tokens, including special tokens.
 
@@ -96,11 +112,11 @@ For an owned, ready document, the backend embeds the question using the embeddin
 | 413 | The JSON body exceeds 16 KiB. |
 | 415 | The request is missing an application/json body. |
 | 500 | The document lookup or passage search failed. |
-| 503 | Chat is disabled (`chat_unavailable`), embedding failed (`query_embedding_failed` or `embedding_credits_exhausted`), or the answer provider is unavailable (`answer_generation_failed`). |
+| 503 | Embedding failed (`query_embedding_failed` or `embedding_credits_exhausted`), or the answer provider is unavailable (`answer_generation_failed`). |
 
 Each passage contains `chunkId`, `pageNumber` (starting at 1), `chunkIndex` (starting at 0 within a page), `content`, and `distance`. PostgreSQL uses exact cosine distance within the selected document, with smaller distances ranking first. Ties use page and chunk order.
 
-The route keeps passages with a cosine distance of 0.65 or less, equivalent to a cosine similarity of at least 0.35. An empty result or a result with only weaker matches produces `insufficient_evidence` before generation. The cutoff is a starting heuristic shared by all three embedding models.
+The route currently keeps passages with a cosine distance of 0.9 or less. An empty result or a result with only weaker matches produces `insufficient_evidence` before generation. The cutoff is a starting heuristic shared by all three embedding models.
 
 The answer provider selects up to three excerpts from the matching passages. Express verifies each quote against its source after normalizing whitespace and reads the citation's `pageNumber` and `chunkId` from the database result. The final answer presents those quotes with their page numbers. Empty selections, malformed output, and unsupported quotes produce `insufficient_evidence`. The model can still select a quote that misses a qualifier or answers a related question. Check cited pages for decisions that depend on the exact wording.
 

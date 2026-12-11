@@ -2,21 +2,13 @@ import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { dirname } from "node:path";
 import { getDocument, PasswordException, VerbosityLevel } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { PdfExtractionError } from "./document.errors.js";
 import { indexDocument } from "./document.indexer.js";
 import { createProcessingDocument, markDocumentFailed } from "./document.repository.js";
 import { getPrivateDocumentBucket, uploadPdf } from "./document.storage.js";
 
 const require = createRequire(import.meta.url);
 const pdfjsDirectory = dirname(require.resolve("pdfjs-dist/package.json"));
-
-export class PdfExtractionError extends Error {
-  constructor(
-    public readonly code: "invalid_pdf" | "password_protected" | "no_text",
-    message: string,
-  ) {
-    super(message);
-  }
-}
 
 export async function extractPdfPages(bytes: Uint8Array) {
   const loadingTask = getDocument({
@@ -60,21 +52,21 @@ export async function extractPdfPages(bytes: Uint8Array) {
   return pages;
 }
 
-export async function saveDocumentUpload(ownerId: string, filename: string, bytes: Buffer) {
+export async function saveDocumentUpload(userId: string, filename: string, bytes: Buffer) {
   const pages = await extractPdfPages(bytes);
   const bucket = await getPrivateDocumentBucket();
   const documentId = randomUUID();
-  const storageKey = `${ownerId}/${documentId}.pdf`;
+  const storageKey = `${userId}/${documentId}.pdf`;
 
-  await createProcessingDocument({ id: documentId, ownerId, filename, storageKey });
+  await createProcessingDocument({ id: documentId, userId, filename, storageKey });
 
   try {
     await uploadPdf(bucket, storageKey, bytes);
   } catch (error) {
-    await markDocumentFailed(documentId, ownerId);
+    await markDocumentFailed(documentId, userId);
     throw error;
   }
 
-  const index = await indexDocument(documentId, ownerId, pages);
+  const index = await indexDocument(documentId, userId, pages);
   return { documentId, pages, ...index };
 }

@@ -7,7 +7,7 @@ export default function PrivateLayout({ children }: { children: ReactNode }) {
     <div className="flex h-dvh flex-col">
       <header className="shrink-0 border-b border-line bg-surface">
         <div className="flex h-16 items-center justify-between px-5 sm:px-8">
-          <CiteDeskWordmark href="/workspace" />
+          <CiteDeskWordmark />
           <div className="flex items-center gap-3">
             <ThemeToggle />
             <span className="grid size-10 place-items-center rounded-full bg-brand/10 text-sm font-semibold text-brand">

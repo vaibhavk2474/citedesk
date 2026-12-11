@@ -1,20 +1,10 @@
 import { embedTexts, EmbeddingCreditsError, getConfiguredEmbedding } from "../embeddings/embedding.service.js";
 import { getTransformersInputCheck, transformersEmbeddingModel } from "../embeddings/embedding.transformers.js";
 import { chunkDocumentPages, type DocumentPage } from "./document.chunker.js";
+import { DocumentIndexingError } from "./document.errors.js";
 import { markDocumentFailed, saveIndexedDocument } from "./document.repository.js";
 
-export class DocumentIndexingError extends Error {
-  constructor(
-    public readonly documentId: string,
-    public readonly code: "embedding_credits_exhausted" | "embedding_failed" | "indexing_failed",
-  ) {
-    super(code === "embedding_credits_exhausted"
-      ? "The PDF was saved, but OpenAI API credits are exhausted. Add API credits before indexing."
-      : "The PDF was saved, but its text could not be indexed.");
-  }
-}
-
-export async function indexDocument(documentId: string, ownerId: string, pages: readonly DocumentPage[]) {
+export async function indexDocument(documentId: string, userId: string, pages: readonly DocumentPage[]) {
   try {
     const { model } = getConfiguredEmbedding();
     const chunkOptions = model === transformersEmbeddingModel
@@ -31,11 +21,11 @@ export async function indexDocument(documentId: string, ownerId: string, pages: 
     });
     const indexedChunks = chunks.map((chunk, index) => ({ ...chunk, embedding: embeddings[index] }));
 
-    await saveIndexedDocument(documentId, ownerId, model, indexedChunks);
+    await saveIndexedDocument(documentId, userId, model, indexedChunks);
     return { chunkCount: chunks.length, embeddingModel: model };
   } catch (error) {
     try {
-      await markDocumentFailed(documentId, ownerId);
+      await markDocumentFailed(documentId, userId);
     } catch {
       console.error("Unable to record the document indexing failure.");
     }

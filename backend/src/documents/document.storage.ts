@@ -1,20 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { env } from "../config/env.js";
-
-type StorageErrorCode =
-  | "storage_unavailable"
-  | "storage_invalid_url"
-  | "storage_invalid_key"
-  | "storage_auth_failed"
-  | "storage_bucket_missing"
-  | "storage_bucket_public"
-  | "storage_upload_failed";
-
-export class DocumentStorageError extends Error {
-  constructor(public readonly code: StorageErrorCode, message: string) {
-    super(message);
-  }
-}
+import { DocumentStorageError } from "./document.errors.js";
 
 let storageClient: SupabaseClient["storage"] | undefined;
 

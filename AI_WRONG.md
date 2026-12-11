@@ -69,3 +69,9 @@
 - Detection. The Next.js build accepted the stylesheet, but `npm run lint` flagged both directives.
 - Fix. Enable `css.parser.tailwindDirectives` in `frontend/biome.json`.
 - Prevention. Run both the build and the linter when adding framework-specific syntax.
+
+## Upload API error response
+
+- Mistake. The initial frontend error parser treated a checked property on an unknown JSON object as a string after assigning the object to another variable.
+- Detection. The production TypeScript build rejected the argument passed to `ApiError`.
+- Fix. Narrow each field at the point where it is used and keep fallback messages for incomplete responses.

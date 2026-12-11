@@ -9,22 +9,43 @@ type OwnedDocument = { id: string } & (
 
 export type DocumentPassage = DocumentChunk & { chunkId: string; distance: number };
 
+type DocumentListEntry = {
+  documentId: string;
+  filename: string;
+  status: OwnedDocument["status"];
+  embeddingModel: EmbeddingModel | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export async function listOwnedDocuments(userId: string): Promise<DocumentListEntry[]> {
+  const { rows } = await pool.query<DocumentListEntry>(
+    `SELECT id AS "documentId", original_filename AS filename, status,
+       embedding_model AS "embeddingModel", created_at AS "createdAt", updated_at AS "updatedAt"
+     FROM public.documents
+     WHERE user_id = $1
+     ORDER BY created_at DESC, id DESC`,
+    [userId],
+  );
+  return rows;
+}
+
 export async function findOwnedDocument(
   documentId: string,
-  ownerId: string,
+  userId: string,
 ): Promise<OwnedDocument | undefined> {
   const { rows } = await pool.query<OwnedDocument>(
     `SELECT id, status, embedding_model AS "embeddingModel"
      FROM public.documents
      WHERE id = $1 AND user_id = $2`,
-    [documentId, ownerId],
+    [documentId, userId],
   );
   return rows[0];
 }
 
 export async function findDocumentPassages(
   documentId: string,
-  ownerId: string,
+  userId: string,
   embeddingModel: EmbeddingModel,
   questionVector: readonly number[],
 ): Promise<DocumentPassage[] | undefined> {
@@ -48,36 +69,36 @@ export async function findDocumentPassages(
      FROM public.documents AS document
      WHERE document.id = $1 AND document.user_id = $2
        AND document.status = 'ready' AND document.embedding_model = $3`,
-    [documentId, ownerId, embeddingModel, JSON.stringify(questionVector)],
+    [documentId, userId, embeddingModel, JSON.stringify(questionVector)],
   );
   return rows[0]?.passages;
 }
 
 export async function createProcessingDocument(document: {
   id: string;
-  ownerId: string;
+  userId: string;
   filename: string;
   storageKey: string;
 }): Promise<void> {
   await pool.query(
     `INSERT INTO public.documents (id, user_id, original_filename, storage_key, status)
      VALUES ($1, $2, $3, $4, 'processing')`,
-    [document.id, document.ownerId, document.filename, document.storageKey],
+    [document.id, document.userId, document.filename, document.storageKey],
   );
 }
 
-export async function markDocumentFailed(documentId: string, ownerId: string): Promise<void> {
+export async function markDocumentFailed(documentId: string, userId: string): Promise<void> {
   await pool.query(
     `UPDATE public.documents
      SET status = 'failed', updated_at = now()
      WHERE id = $1 AND user_id = $2 AND status = 'processing'`,
-    [documentId, ownerId],
+    [documentId, userId],
   );
 }
 
 export async function saveIndexedDocument(
   documentId: string,
-  ownerId: string,
+  userId: string,
   embeddingModel: EmbeddingModel,
   chunks: readonly (DocumentChunk & { embedding: number[] })[],
 ): Promise<void> {
@@ -88,7 +109,7 @@ export async function saveIndexedDocument(
       `SELECT id FROM public.documents
        WHERE id = $1 AND user_id = $2 AND status = 'processing'
        FOR UPDATE`,
-      [documentId, ownerId],
+      [documentId, userId],
     );
     if (rowCount !== 1) {
       throw new Error("No processing document matches this owner.");
@@ -116,7 +137,7 @@ export async function saveIndexedDocument(
       `UPDATE public.documents
        SET status = 'ready', embedding_model = $3, updated_at = now()
        WHERE id = $1 AND user_id = $2 AND status = 'processing'`,
-      [documentId, ownerId, embeddingModel],
+      [documentId, userId, embeddingModel],
     );
     await client.query("COMMIT");
   } catch (error) {

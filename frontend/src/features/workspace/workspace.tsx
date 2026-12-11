@@ -1,49 +1,89 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { ChatPanel } from "@/features/chat/chat-panel";
-import { getSampleChatResponse, sampleConversations } from "@/features/chat/chat.samples";
-import type { ChatRequest } from "@/features/chat/chat.types";
+import { useEffect, useRef, useState } from "react";
+import { DocumentDetailsDialog } from "@/features/documents/document-details-dialog";
+import { reconcileDocumentList } from "@/features/documents/document-list";
 import { DocumentSidebar } from "@/features/documents/document-sidebar";
-import { sampleDocuments } from "@/features/documents/document.samples";
+import { DocumentUploadDialog } from "@/features/documents/document-upload-dialog";
+import { uploadDocument } from "@/features/documents/document.api";
 import type { WorkspaceDocument } from "@/features/documents/document.types";
+import { useDocumentList } from "@/features/documents/use-document-list";
+import { ApiError } from "@/lib/api/api-client";
 
-export function Workspace() {
-  const [documents, setDocuments] = useState(sampleDocuments);
-  const [selectedId, setSelectedId] = useState(sampleDocuments[0].id);
-  const [conversations, setConversations] = useState(sampleConversations);
+type WorkspaceDialog = { type: "upload" } | { type: "details"; id: string };
+
+export function Workspace({ userId }: { userId?: string }) {
+  const documentList = useDocumentList(userId);
+  const [uploads, setUploads] = useState<WorkspaceDocument[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [dialog, setDialog] = useState<WorkspaceDialog | null>(null);
+  const [uploadNotice, setUploadNotice] = useState("");
   const mobileToggle = useRef<HTMLButtonElement>(null);
-  const nextSample = useRef(1);
-  const selectedDocument = documents.find(({ id }) => id === selectedId);
+  const nextUpload = useRef(1);
+  const inFlight = useRef(false);
+  const documents = reconcileDocumentList(documentList.rows, uploads);
+  const selectedDocument = documents.find(({ id, status }) => id === selectedId && status === "ready")
+    ?? documents.find(({ status }) => status === "ready");
+  const activeId = selectedDocument?.id ?? null;
+  const detailsDocument = dialog?.type === "details" ? documents.find(({ id }) => id === dialog.id) : undefined;
+  const uploading = uploads.some(({ status }) => status === "processing");
+
+  useEffect(() => {
+    if (selectedId !== activeId) setSelectedId(activeId);
+  }, [activeId, selectedId]);
 
   function selectDocument(id: string) {
     setSelectedId(id);
     const toggle = mobileToggle.current;
-    if (mobileOpen && toggle?.getClientRects().length) toggle.focus();
+    if (mobileOpen && toggle?.getClientRects().length) requestAnimationFrame(() => toggle.focus());
     setMobileOpen(false);
   }
 
-  function addSampleDocument() {
-    const number = nextSample.current++;
-    const newDocument: WorkspaceDocument = {
-      id: `ff200000-0000-4000-8000-${String(number).padStart(12, "0")}`,
-      filename: `Sample Upload ${number}.pdf`,
-      status: "ready",
-    };
-    setDocuments((current) => [newDocument, ...current]);
-    selectDocument(newDocument.id);
-  }
+  async function startUpload(file: File) {
+    if (!userId || inFlight.current) return;
+    inFlight.current = true;
 
-  function askQuestion(request: ChatRequest) {
-    const response = getSampleChatResponse(request);
-    setConversations((current) => {
-      const previous = current[request.documentId] ?? [];
-      return {
-        ...current,
-        [request.documentId]: [...previous, { id: previous.length + 1, request, response }],
-      };
-    });
+    const id = `upload-${nextUpload.current++}`;
+    const pending: WorkspaceDocument = {
+      id,
+      filename: file.name,
+      status: "processing",
+      upload: { sizeBytes: file.size },
+    };
+    setUploads((current) => [pending, ...current]);
+    setDialog(null);
+    setUploadNotice(`Uploading and indexing ${file.name}.`);
+
+    try {
+      const upload = await uploadDocument(userId, file);
+      const { filename, documentId, embeddingModel, ...details } = upload;
+      setUploads((current) => current.map((document) =>
+        document.id === id ? { id, documentId, filename, embeddingModel, status: "ready", upload: details } : document,
+      ));
+      setSelectedId((current) => current || id);
+      setUploadNotice(`${filename} is ready.`);
+      documentList.reload();
+    } catch (error) {
+      const failure = error instanceof ApiError ? error : undefined;
+      const confirmed = Boolean(failure?.documentId)
+        || (failure?.status !== undefined && failure.status >= 400 && failure.status < 500)
+        || failure?.code === "embedding_unavailable";
+      const message = failure?.message ?? "The upload could not be confirmed.";
+      const details = confirmed ? message : `${message} Check the backend before uploading this PDF again.`;
+      setUploads((current) => current.map((document) =>
+        document.id === id ? {
+          ...pending,
+          status: confirmed ? "failed" : "unknown",
+          documentId: failure?.documentId,
+          upload: { sizeBytes: file.size, error: details },
+        } : document,
+      ));
+      setUploadNotice(confirmed ? `Upload failed for ${file.name}.` : `Upload status unknown for ${file.name}.`);
+      if (failure?.documentId) documentList.reload();
+    } finally {
+      inFlight.current = false;
+    }
   }
 
   return (
@@ -64,22 +104,45 @@ export function Workspace() {
 
       <DocumentSidebar
         documents={documents}
+        error={documentList.error}
+        hasUser={Boolean(userId)}
+        loading={documentList.loading}
         mobileOpen={mobileOpen}
+        onReload={documentList.reload}
         onSelect={selectDocument}
-        onUploadPreview={addSampleDocument}
-        selectedId={selectedId}
+        onShowDetails={(id) => setDialog({ type: "details", id })}
+        onUpload={() => setDialog({ type: "upload" })}
+        selectedId={activeId}
       />
 
       <div className={`min-h-0 min-w-0 flex-1 ${mobileOpen ? "hidden md:block" : ""}`}>
         {selectedDocument && (
-          <ChatPanel
-            document={selectedDocument}
-            key={selectedDocument.id}
-            onAsk={askQuestion}
-            turns={conversations[selectedDocument.id] ?? []}
-          />
+          <section className="px-5 py-6 sm:px-8 sm:py-8">
+            <h1 className="text-xl font-semibold wrap-anywhere">{selectedDocument.filename}</h1>
+            <p className="mt-2 text-sm text-muted">Chat for uploaded PDFs will be available when the chat API is connected.</p>
+          </section>
         )}
       </div>
+      <p className="sr-only" role="status">{uploadNotice}</p>
+
+      {dialog?.type === "upload" && (
+        <DocumentUploadDialog
+          onClose={() => setDialog(null)}
+          onUpload={startUpload}
+          unavailableMessage={userId ? undefined : "Open /workspace?userId=YOUR_USER_UUID before uploading."}
+          uploading={uploading}
+        />
+      )}
+      {detailsDocument && (
+        <DocumentDetailsDialog
+          document={detailsDocument}
+          onClose={() => setDialog(null)}
+          onOpenDocument={() => {
+            setDialog(null);
+            selectDocument(detailsDocument.id);
+          }}
+        />
+      )}
     </div>
   );
 }
