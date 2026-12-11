@@ -1,4 +1,7 @@
-const apiBaseUrl = (process.env.NEXT_PUBLIC_API_BASE_URL?.trim() || "http://localhost:5000").replace(/\/+$/, "");
+const configuredApiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
+const apiBaseUrl = configuredApiBaseUrl
+  ? configuredApiBaseUrl.replace(/\/+$/, "")
+  : process.env.NODE_ENV === "development" ? "http://localhost:5000" : undefined;
 
 export class ApiError extends Error {
   constructor(
@@ -16,9 +19,21 @@ export async function requestJson<T>(
   options: RequestInit,
   parse: (data: unknown) => T | undefined,
 ): Promise<T> {
+  if (apiBaseUrl === undefined) {
+    throw new ApiError("The API URL is missing. Set NEXT_PUBLIC_API_BASE_URL and rebuild the frontend.");
+  }
+
+  return fetchJson(`${apiBaseUrl}${path}`, options, parse);
+}
+
+export async function fetchJson<T>(
+  url: string,
+  options: RequestInit,
+  parse: (data: unknown) => T | undefined,
+): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${apiBaseUrl}${path}`, options);
+    response = await fetch(url, options);
   } catch {
     throw new ApiError(options.signal?.aborted
       ? "The request timed out before Express confirmed the result."

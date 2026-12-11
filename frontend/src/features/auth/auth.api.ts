@@ -1,4 +1,4 @@
-import { requestJson } from "@/lib/api/api-client";
+import { fetchJson } from "@/lib/api/api-client";
 
 export type UserProfile = { id: string; email: string; displayName: string | null };
 export type AuthSession = { user: UserProfile; accessToken: string };
@@ -24,9 +24,9 @@ function parseSession(data: unknown): AuthSession | undefined {
 }
 
 export function authenticate(action: "sign-in" | "sign-up", input: Credentials & { displayName?: string }) {
-  return requestJson(`${authPath}/${action}`, {
+  return fetchJson(`${authPath}/${action}`, {
     method: "POST",
-    credentials: "include",
+    credentials: "same-origin",
     headers: { ...authHeaders, "Content-Type": "application/json" },
     body: JSON.stringify(input),
     signal: AbortSignal.timeout(15_000),
@@ -34,18 +34,18 @@ export function authenticate(action: "sign-in" | "sign-up", input: Credentials &
 }
 
 export function refreshAccount() {
-  return requestJson(`${authPath}/refresh`, {
+  return fetchJson(`${authPath}/refresh`, {
     method: "POST",
-    credentials: "include",
+    credentials: "same-origin",
     headers: authHeaders,
     signal: AbortSignal.timeout(15_000),
   }, parseSession);
 }
 
 export function logoutAccount() {
-  return requestJson(`${authPath}/logout`, {
+  return fetchJson(`${authPath}/logout`, {
     method: "POST",
-    credentials: "include",
+    credentials: "same-origin",
     headers: authHeaders,
     signal: AbortSignal.timeout(15_000),
   }, () => true);
