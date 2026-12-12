@@ -13,7 +13,7 @@ export function BackendWarmup() {
 		if (!apiBaseUrl) return;
 
 		const controller = new AbortController();
-		const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(75_000)]);
+		const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
 
 		async function warmUpBackend() {
 			try {
