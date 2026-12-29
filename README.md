@@ -1,6 +1,6 @@
 # CiteDesk
 
-CiteDesk is a ViralLens take-home project for asking questions about private PDFs. Upload a PDF and ask in plain language. CiteDesk answers with page citations or tells you when it can’t find enough evidence.
+CiteDesk is a project for asking questions about private PDFs. Upload a PDF and ask in plain language. CiteDesk answers with page citations or tells you when it can’t find enough evidence.
 
 The app uses TypeScript, Next.js, Tailwind CSS, and Express. Supabase Storage holds the PDFs, and PostgreSQL with pgvector stores the search index. A background worker extracts and indexes document text, and Gemini provides embeddings and generates answers.
 
